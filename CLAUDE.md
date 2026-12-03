@@ -72,3 +72,14 @@ Nicolas Desbaillets, médecin oncologue (chef de clinique, CHUV Lausanne). Porte
 - Jamais de données patients, jamais de clé `service_role`/secrète dans le dépôt (la clé publishable peut l'être).
 - Jamais commiter : Excel Ultragenda (`*.xlsx`), PDF de protocoles CHUV, lettres d'assurance Word.
 - Le dépôt est **public** : ce fichier et memory/ ne contiennent que du contexte de projet.
+
+## Graphify (navigation seulement)
+
+Un graphe de connaissances optionnel peut exister dans `graphify-out/` (non versionné, propre à chaque session ou machine). Il aide à s'orienter ; il n'est jamais la source de vérité.
+
+- **Quand l'utiliser en premier** (si `graphify-out/graph.json` existe) : questions d'architecture, dépendances entre modules, impact transversal (« qui appelle ou dépend de X »), orientation dans une zone inconnue. Commandes : `graphify query "<question>"`, `graphify path "<A>" "<B>"`, `graphify explain "<X>"`.
+- **Quand ne pas s'y fier** : implémentation, correction de bug, relecture, validation, SQL et droits d'accès, sécurité, chiffres et références. Lire alors les fichiers sources : le graphe localise, le code fait foi. Toute affirmation du graphe qui fonde une décision (suppression, droits, schéma) se vérifie dans le fichier. Les arêtes INFERRED et AMBIGUOUS sont des hypothèses.
+- **Si le graphe est absent, périmé, ou si la commande `graphify` n'existe pas** : travailler normalement avec Grep, Glob et Read. Ne jamais bloquer une tâche pour cela ni lancer une construction complète sans demande.
+- **Mises à jour** : incrémentales seulement, `graphify update .` (AST, sans coût API), après une série de modifications de code et non après chaque édition. Pas de `/graphify .` complet, ni `graphify extract`, ni `--force`, ni `graphify hook install` sans accord de Nicolas : l'extraction sémantique envoie le contenu des fichiers à un LLM et coûte des tokens.
+- `graphify-out/` ne se commite pas. Les exclusions (secrets, données, dépendances, médias) sont dans `.graphifyignore` ; ne pas les assouplir sans accord.
+- **Dépôt public** : le graphe ne remplace pas la règle « jamais de données patients ni de secrets ». Les SQL de `supabase/migrations/` et `supabase/functions/` font foi, pas les bases historiques `supabase/*.sql` (exclues du graphe).

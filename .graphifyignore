@@ -1,0 +1,102 @@
+# Graphify : exclusions (syntaxe .gitignore). Objectif : navigation sur le code,
+# jamais sur des secrets, données privées, dépendances, fichiers générés ou médias.
+
+# Secrets et identifiants
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.keystore
+secrets/
+credentials*
+service-account*.json
+.claude/settings.local.json
+.netrc
+.npmrc
+.Renviron
+
+# Dépendances, builds, caches, couverture
+node_modules/
+vendor/
+dist/
+build/
+out/
+coverage/
+.cache/
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.min.js
+*.min.css
+*.map
+*.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Sortie de Graphify et configuration d'agents (bruit, auto-référence)
+graphify-out/
+.graphify/
+.graphify_*
+.claude/skills/
+.claude/commands/
+.claude/CLAUDE.md
+
+# Médias, polices, binaires, documents bureautiques, bases et exports de données
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.avif
+*.ico
+*.svg
+*.woff
+*.woff2
+*.ttf
+*.otf
+*.eot
+*.mp3
+*.mp4
+*.mov
+*.pdf
+*.pptx
+*.ppt
+*.docx
+*.doc
+*.xlsx
+*.xls
+*.csv
+*.tsv
+*.zip
+*.gz
+*.tar
+*.sqlite
+*.db
+*.rds
+*.RData
+*.rda
+*.parquet
+
+# --- Onconic-website ---
+# Bases SQL historiques à ne plus rejouer (CLAUDE.md) : seules supabase/migrations/ et supabase/functions/ font foi
+/supabase/*.sql
+# Gros jeux de données de contenu (CTCAE, termes), pas d'architecture
+assets/data/
+tools/ctcae/
+tools/km/
+assets/img/
+assets/formation/
+# Données privées (jamais commitées, exclues par prudence si présentes en local)
+*ultragenda*
+*Ultragenda*
+# Fixtures de test volumineuses
+tests/**/fixtures/
+# Mémoire de projet longue (contexte, pas de structure de code)
+memory/projects/

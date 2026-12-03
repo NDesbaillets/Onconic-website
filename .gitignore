@@ -12,3 +12,8 @@ tools/km/tmp/
 
 # Dépendances des tests locaux
 node_modules/
+
+# Graphify : sortie locale, jamais commitée
+graphify-out/
+.graphify/
+.graphify_*
