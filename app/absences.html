@@ -15,7 +15,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="/assets/css/onconic.css?v=20261204d">
+  <link rel="stylesheet" href="/assets/css/onconic.css?v=20261204e">
   <link rel="stylesheet" href="/assets/css/dialog.css?v=20261204a">
   <link rel="stylesheet" href="/assets/css/circuit.css?v=20261204d">
   <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
@@ -26,7 +26,7 @@
   <script src="/assets/js/name-sort.js?v=20261128b" defer></script>
   <script src="/assets/js/vd-holidays.js?v=20261128c"></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
-  <script src="/assets/js/absences.js?v=20261204f" defer></script>
+  <script src="/assets/js/absences.js?v=20261204g" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -54,6 +54,7 @@
         <div id="ab-tool" hidden>
           <div class="ab-alerts" id="ab-alerts" role="status" aria-live="polite"></div>
           <div class="ab-newbar"><button class="btn" type="button" id="ab-new-btn" aria-expanded="false" aria-controls="ab-form">Nouvelle demande d'absence</button></div>
+          <p class="form-msg" id="ab-top" role="status" aria-live="polite"></p>
           <form class="card ab-new" id="ab-form" novalidate hidden>
             <h2>Demander une absence</h2>
             <details class="help"><summary>Comment ça marche</summary>
@@ -92,14 +93,14 @@
           </div>
 
           <div class="ab-tabs" role="tablist" aria-label="Sections">
-            <div class="ab-grp" role="presentation">
-              <button class="ab-tab" id="ab-t-plan" role="tab" aria-selected="true" aria-controls="ab-p-plan" type="button">Planning</button>
-              <button class="ab-tab" id="ab-t-mine" role="tab" aria-selected="false" aria-controls="ab-p-mine" type="button">Mes absences</button>
-            </div>
             <div class="ab-grp ab-grp-todo" role="presentation">
               <span class="ab-grp-lbl" aria-hidden="true">À traiter</span>
               <button class="ab-tab" id="ab-t-todo" role="tab" aria-selected="false" aria-controls="ab-p-todo" type="button" hidden>À valider <span class="ab-count" id="ab-todo-n"></span></button>
               <button class="ab-tab" id="ab-t-agenda" role="tab" aria-selected="false" aria-controls="ab-p-agenda" type="button" hidden>Blocage Ultragenda <span class="ab-count" id="ab-agenda-n"></span></button>
+            </div>
+            <div class="ab-grp" role="presentation">
+              <button class="ab-tab" id="ab-t-plan" role="tab" aria-selected="true" aria-controls="ab-p-plan" type="button">Planning</button>
+              <button class="ab-tab" id="ab-t-mine" role="tab" aria-selected="false" aria-controls="ab-p-mine" type="button">Mes absences</button>
             </div>
             <div class="ab-grp ab-grp-mgmt" role="presentation">
               <button class="ab-tab" id="ab-t-track" role="tab" aria-selected="false" aria-controls="ab-p-track" type="button" hidden>Suivi</button>

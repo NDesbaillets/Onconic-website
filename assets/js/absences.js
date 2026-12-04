@@ -194,24 +194,47 @@
     return out;
   }
   const loadMonth = () => loadRange(monthStart(state.month.y, state.month.m), monthEnd(state.month.y, state.month.m));
-  // Bandeau « À traiter » : une carte par flux, seulement si n > 0 et si l'onglet correspondant est visible pour l'utilisateur.
-  const alerts = { todo: 0, agenda: 0 };
+  // Bandeau « À traiter » : une carte par flux (n > 0, onglet visible pour l'utilisateur et pas déjà ouvert).
+  // En cas d'erreur du compteur, la dernière valeur connue est conservée ; sans valeur connue, la carte dit que le compteur est indisponible.
+  const alerts = { todo: null, agenda: null, failed: {}, info: "", sig: null };
+  const ALERT_LABELS = { todo: (n) => `${plur(n, "demande d'absence", "demandes d'absence")} à valider`, agenda: (n) => `${plur(n, "blocage Ultragenda", "blocages Ultragenda")} à faire` };
   function renderAlerts() {
+    const cards = [];
+    ["todo", "agenda"].forEach((tab) => {
+      const t = $("ab-t-" + tab);
+      if (t.hidden || t.getAttribute("aria-selected") === "true") return;
+      if (alerts[tab] === null && alerts.failed[tab]) cards.push([tab, "Compteur indisponible, rechargez la page", false]);
+      else if (alerts[tab]) cards.push([tab, ALERT_LABELS[tab](alerts[tab]), true]);
+    });
+    if (alerts.info) cards.push(["info", alerts.info, false]);
+    const sig = JSON.stringify(cards);
+    if (sig === alerts.sig) return; // pas de remplacement inutile : évite de réannoncer le bandeau
+    alerts.sig = sig;
     const box = $("ab-alerts");
     box.replaceChildren();
-    [["todo", (n) => `${plur(n, "demande d'absence", "demandes d'absence")} à valider`], ["agenda", (n) => `${plur(n, "blocage Ultragenda", "blocages Ultragenda")} à faire`]].forEach(([tab, label]) => {
-      if (!alerts[tab] || $("ab-t-" + tab).hidden) return;
-      const card = el("div", "card ab-alert"), btn = el("button", "btn", "Ouvrir");
-      btn.type = "button";
-      btn.addEventListener("click", () => setTab(tab));
-      card.append(el("strong", null, label(alerts[tab])), btn);
+    cards.forEach(([tab, text, btnOn]) => {
+      const card = el("div", "card ab-alert");
+      card.append(el("strong", null, text));
+      if (btnOn) {
+        const btn = el("button", "btn", "Ouvrir");
+        btn.type = "button";
+        btn.addEventListener("click", () => setTab(tab));
+        card.append(btn);
+      }
       box.append(card);
     });
   }
+  async function refreshCount(rpcName, tab) {
+    let r;
+    try { r = await sb.rpc(rpcName); } catch (e) { r = { error: e }; }
+    alerts.failed[tab] = !!r.error;
+    if (!r.error) alerts[tab] = Number(r.data) || 0;
+    renderAlerts();
+    return !r.error;
+  }
   async function refreshPending() {
-    const { data } = await sb.rpc("absence_pending_count");
-    const n = Number(data) || 0;
-    alerts.todo = n; renderAlerts();
+    if (!(await refreshCount("absence_pending_count", "todo"))) return; // erreur : compteur précédent conservé
+    const n = alerts.todo;
     $("ab-todo-n").textContent = n ? String(n) : "";
     $("ab-t-todo").setAttribute("aria-label", n ? `À valider, ${plur(n, "demande", "demandes")}` : "À valider");
   }
@@ -792,6 +815,7 @@
   // ----- Demande d'absence -----
   function toggleForm(open, focus) {
     $("ab-form").hidden = !open;
+    if (open) { say($("ab-msg"), ""); $("ab-warn").replaceChildren(); } // pas de message périmé à la réouverture
     $("ab-new-btn").setAttribute("aria-expanded", String(open));
     if (open && focus) $("ab-kind").focus({ preventScroll: true });
   }
@@ -827,14 +851,20 @@
         await loadDrafts();
         await openSend((data.conflicts || []).concat(sd.pending || []), target);
         sd.pending = [];
+        $("ab-start").value = ""; $("ab-end").value = ""; updateDays(); // fenêtre d'envoi annulée : pas de dates restées dans le formulaire masqué
         toggleForm(false);
       } else {
         sd.pending = (data.conflicts || []).concat(sd.pending || []);
         $("ab-start").value = ""; $("ab-end").value = ""; updateDays();
         await loadDrafts();
-        say(msg, `Demande du ${period(start, end)} enregistrée en brouillon. Ajoutez-en une autre ou envoyez-les ensemble depuis le bandeau ci-dessous.`, "ok");
+        const text = `Demande du ${period(start, end)} enregistrée en brouillon. Ajoutez-en une autre ou envoyez-les ensemble depuis le bandeau des brouillons.`;
         const w = warnBox(data.conflicts || [], "Attention : trop d'absences en même temps");
-        if (w) warn.append(w); else toggleForm(false); // les avertissements restent visibles dans le formulaire
+        if (w) { say(msg, text, "ok"); warn.append(w); } // les avertissements restent visibles dans le formulaire
+        else {
+          say(msg, ""); toggleForm(false);
+          const top = $("ab-top"); say(top, text, "ok"); // le formulaire est replié : retour hors formulaire, effacé après 6 s
+          clearTimeout(top._t); top._t = setTimeout(() => say(top, ""), 6000);
+        }
       }
     } finally { btns.forEach((b) => (b.disabled = false)); }
   }
@@ -844,8 +874,8 @@
     sd.pending = (sd.conflicts || []).concat(sd.pending || []);
     $("sd").close();
     $("ab-start").value = ""; $("ab-end").value = ""; $("ab-note").value = ""; updateDays();
-    say($("ab-msg"), "Votre demande est gardée en brouillon. Saisissez la suivante, puis « Demander l'absence » pour tout envoyer ensemble.", "ok");
     toggleForm(true);
+    say($("ab-msg"), "Votre demande est gardée en brouillon. Saisissez la suivante, puis « Demander l'absence » pour tout envoyer ensemble.", "ok");
     $("ab-form").scrollIntoView({ behavior: "smooth", block: "start" });
     $("ab-start").focus({ preventScroll: true });
   }
@@ -2377,9 +2407,8 @@
   }
   async function refreshAgendaCount() {
     if (!state.agendaCtx || !state.agendaCtx.tab) return;
-    const { data } = await sb.rpc("absence_agenda_pending_count");
-    $("ab-agenda-n").textContent = data ? String(data) : "";
-    alerts.agenda = Number(data) || 0; renderAlerts();
+    if (!(await refreshCount("absence_agenda_pending_count", "agenda"))) return;
+    $("ab-agenda-n").textContent = alerts.agenda ? String(alerts.agenda) : "";
   }
   function agendaEntries(title, list) {
     const box = el("div");
@@ -2427,7 +2456,7 @@
             const { error: e2 } = await sb.rpc("absence_agenda_set", { p_task: t.id, p_done: cb.checked });
             if (e2) { cb.checked = !cb.checked; cb.disabled = false; return say(msg, e2.message, "error"); }
             mailer();
-            await loadAgenda(); refreshAgendaCount();
+            await loadAgenda(); await refreshAgendaCount();
           });
           lab.append(cb, el("span", null, t.kind === "cancelled" ? "Débloqué dans Ultragenda" : "Bloqué dans Ultragenda"));
           card.append(lab);
@@ -2454,6 +2483,8 @@
       $("ab-t-" + t).setAttribute("aria-selected", String(on));
       $("ab-p-" + t).hidden = !on;
     }
+    renderAlerts();
+    $("ab-t-" + name).scrollIntoView({ inline: "nearest", block: "nearest" });
     circuitPlace(name);
     if (name === "plan") renderGrid();
     if (name === "todo") loadTodo();
@@ -2571,10 +2602,9 @@
     $("ab-new-btn").addEventListener("click", () => toggleForm($("ab-form").hidden, true));
     ["ab-start", "ab-end", "ab-kind"].forEach((id) => $(id).addEventListener("change", updateDays));
     $("ab-start").addEventListener("change", () => { if (!$("ab-end").value || $("ab-end").value < $("ab-start").value) $("ab-end").value = $("ab-start").value; updateDays(); });
-    if (!ctx.clinics.length && ctx.role !== "admin") {
-      say($("ab-msg"), ["clinician", "cdc", "cadre"].includes(ctx.role)
-        ? "Aucune clinique de rattachement n'est enregistrée pour vous : seul l'administrateur validera vos demandes. Renseignez vos cliniques dans Mon compte."
-        : "", "");
+    if (!ctx.clinics.length && ctx.role !== "admin" && ["clinician", "cdc", "cadre"].includes(ctx.role)) {
+      alerts.info = "Aucune clinique de rattachement n'est enregistrée pour vous : seul l'administrateur validera vos demandes. Renseignez vos cliniques dans Mon compte."; // visible formulaire replié
+      renderAlerts();
     }
 
     // Planning
@@ -2702,8 +2732,12 @@
     $("ab-circuit-link").hidden = ctx.role !== "cadre";
     await loadFeries();
     // Retour sur l'onglet après un moment : fériés et présences relus (une entrée a pu être modifiée ou supprimée par la direction)
+    const refreshCounters = () => Promise.all([refreshPending(), refreshAgendaCount()]);
+    setInterval(() => { if (document.visibilityState === "visible") refreshCounters(); }, 120000); // bandeau jamais périmé sur une page laissée ouverte
     document.addEventListener("visibilitychange", async () => {
-      if (document.visibilityState !== "visible" || Date.now() - feriesState.at < 5 * 60 * 1000) return;
+      if (document.visibilityState !== "visible") return;
+      refreshCounters();
+      if (Date.now() - feriesState.at < 5 * 60 * 1000) return;
       await loadFeries();
       state.cache.clear();
       renderGrid(); renderMine();
