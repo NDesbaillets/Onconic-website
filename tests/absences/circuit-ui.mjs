@@ -110,7 +110,7 @@ async function open(viewport) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-    await page.goto(BASE + '/admin/circuit-absences.html');
+  await page.goto(BASE + '/admin/circuit-absences.html');
   await page.locator('#cc-tool').waitFor({ state: 'visible' });
   await page.locator('#cc-builder .cc-col').first().waitFor();
   return page;
@@ -264,6 +264,22 @@ try {
     await p.keyboard.press('Escape');
   }
   ok('enregistrement : erreur serveur, succès, avertissement, charge utile');
+
+  // Refus de la suppression (Annuler, puis Échap) : étape et panneau restent, aucune RPC d'écriture
+  const writes = () => p.evaluate(() => window.__calls.filter((c) => /_(save|create|rename|delete|reorder|assign_all)$/.test(c[0])).length);
+  const w0 = await writes();
+  await card(p, 'CDC et cadres').click();
+  for (const how of ['Annuler', 'Escape']) {
+    await p.getByRole('button', { name: 'Supprimer l\'étape' }).click();
+    await p.locator('dialog[open]').waitFor();
+    if (how === 'Escape') await p.keyboard.press('Escape'); else await dlg(p, 'Annuler');
+    await p.locator('dialog').waitFor({ state: 'detached' });
+    assert.equal(await card(p, 'CDC et cadres').count(), 1, how + ' : l\'étape reste');
+    assert.equal(await p.locator('#cc-panel').isVisible(), true, how + ' : le panneau reste ouvert');
+  }
+  assert.equal(await writes(), w0, 'aucune RPC d\'écriture');
+  await p.keyboard.press('Escape');
+  ok('suppression refusée : Annuler et Échap gardent l\'étape et le panneau');
 
   // Suppression d'une étape depuis le panneau, puis annulation
   await card(p, 'CDC et cadres').click();

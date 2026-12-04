@@ -50,9 +50,14 @@
       box.append(h, p, row);
       d.append(box);
       // Clic sur le fond : la cible est le dialogue lui-même (le contenu est dans .oc-dialog-box).
-      d.addEventListener("click", (e) => { if (e.target === d) d.close("cancel"); });
+      // Fermeture seulement si l'appui et le relâchement ont eu lieu sur le fond (pas après une sélection de texte).
+      let downOnBackdrop = false;
+      d.addEventListener("mousedown", (e) => { downOnBackdrop = e.target === d; });
+      d.addEventListener("click", (e) => { if (e.target === d && downOnBackdrop) d.close("cancel"); downOnBackdrop = false; });
       // Piège à focus : le dialogue modal laisse sinon Tab sortir vers l'interface du navigateur.
       d.addEventListener("keydown", (e) => {
+        // Échap ferme le dialogue (comportement natif) sans atteindre les écouteurs de la page (panneaux, menus).
+        if (e.key === "Escape") { e.stopPropagation(); return; }
         if (e.key !== "Tab") return;
         const bs = d.querySelectorAll("button");
         const edge = e.shiftKey ? bs[0] : bs[bs.length - 1];

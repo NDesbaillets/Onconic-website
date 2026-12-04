@@ -55,6 +55,23 @@ try {
   }
   ok('confirm : true à Confirmer, false à Annuler, Échap et clic sur le fond');
 
+  // ===== Échap isolé de la page ; clic de fond seulement si l'appui a aussi eu lieu sur le fond =====
+  await p.evaluate(() => { window.K = []; document.addEventListener('keydown', (e) => window.K.push(e.key)); window.R = []; window.ask('Message'); });
+  await p.waitForSelector(D);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => window.R.length === 1);
+  assert.deepEqual(await result(p), [false]);
+  assert.deepEqual(await p.evaluate(() => window.K), [], 'Échap ne remonte pas au document');
+  await p.keyboard.press('Escape');
+  assert.deepEqual(await p.evaluate(() => window.K), ['Escape'], 'sans dialogue, l\'écouteur du document reçoit Échap');
+  await p.evaluate(() => { window.R = []; window.ask('Message'); });
+  await p.waitForSelector(D);
+  const pb = await p.locator(D + ' p').boundingBox(); await p.mouse.move(pb.x + 5, pb.y + 5); await p.mouse.down(); await p.mouse.move(5, 5); await p.mouse.up();
+  assert.equal(await p.locator(D).count(), 1, 'appui dans le dialogue, relâchement sur le fond : reste ouvert');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => window.R.length === 1);
+  ok('Échap isolé du document, sélection relâchée sur le fond sans fermeture');
+
   // ===== Focus initial, retour du focus, Entrée =====
   await p.focus('#other'); await p.evaluate(() => { window.R = []; });
   await p.evaluate(() => { window.ask('Message', { danger: true, confirmLabel: 'Supprimer' }); });
