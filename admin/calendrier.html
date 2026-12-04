@@ -16,14 +16,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/css/onconic.css?v=20261128b">
-  <link rel="stylesheet" href="/assets/css/admin-calendrier.css?v=20261128b">
+  <link rel="stylesheet" href="/assets/css/admin-calendrier.css?v=20261204d">
   <link rel="stylesheet" href="/assets/css/admin-nav.css?v=20261204a">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="/assets/js/admin-nav.js?v=20261204a" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/vd-holidays.js?v=20261128c"></script>
-  <script src="/assets/js/admin-calendrier.js?v=20261128b" defer></script>
+  <script src="/assets/js/admin-calendrier.js?v=20261204d" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -51,10 +51,15 @@
           <p class="muted">Ce calendrier est la première ligne du planning des absences, visible de tous les membres qui ont l'outil Absences. Les fériés vaudois sont calculés et ne se modifient pas. Un <strong>férié</strong> ajouté ici (pont, fermeture) est déduit des jours ouvrables de tout le monde, y compris des absences déjà déposées. Une <strong>présence obligatoire</strong> déclenche seulement un avertissement, non bloquant, à la demande d'absence et chez le validateur.</p>
 
           <div class="ac-bar">
-            <div class="ac-year" role="group" aria-label="Année">
+            <div class="ac-year" id="ac-year-group" role="group" aria-label="Année">
               <button class="btn btn-outline" id="ac-prev" type="button" aria-label="Année précédente">‹</button>
               <label class="ac-year-input">Année <input id="ac-year" type="number" min="2000" max="2100" step="1" inputmode="numeric"></label>
               <button class="btn btn-outline" id="ac-next" type="button" aria-label="Année suivante">›</button>
+            </div>
+            <div class="ac-views" id="ac-views" role="group" aria-label="Affichage">
+              <button class="btn btn-outline" type="button" data-view="list" aria-pressed="true">Liste</button>
+              <button class="btn btn-outline" type="button" data-view="month" aria-pressed="false">Mois</button>
+              <button class="btn btn-outline" type="button" data-view="window" aria-pressed="false">Glissante</button>
             </div>
             <label>Type
               <select id="ac-filter-kind">
@@ -90,6 +95,31 @@
           </form>
           <div class="card ac-confirm" id="ac-confirm" role="alert" hidden></div>
           <p class="form-msg" id="ac-msg" role="status" aria-live="polite"></p>
+
+          <div class="ac-nav" id="ac-nav" hidden>
+            <button class="btn btn-outline" id="ac-cprev" type="button" aria-label="Période précédente">‹</button>
+            <button class="btn btn-outline" id="ac-ctoday" type="button">Aujourd'hui</button>
+            <button class="btn btn-outline" id="ac-cnext" type="button" aria-label="Période suivante">›</button>
+            <strong class="ac-ctitle" id="ac-ctitle" aria-live="polite"></strong>
+            <label class="ac-winlen" id="ac-winlen-wrap" hidden>Durée affichée
+              <select id="ac-winlen">
+                <option value="28">4 semaines</option>
+                <option value="42" selected>6 semaines</option>
+                <option value="91">3 mois</option>
+                <option value="182">6 mois</option>
+              </select>
+            </label>
+          </div>
+          <div id="ac-cal" hidden></div>
+          <ul class="ac-legend" id="ac-legend" aria-label="Légende" hidden>
+            <li><span class="ac-ev ac-k-ferie" aria-hidden="true">F</span> Férié ajouté</li>
+            <li><span class="ac-ev ac-k-presence_obligatoire" aria-hidden="true">P</span> Présence obligatoire</li>
+            <li><span class="ac-ev ac-k-evenement" aria-hidden="true">E</span> Événement</li>
+            <li><span class="ac-ev ac-k-vacances_scolaires" aria-hidden="true">V</span> Vacances scolaires</li>
+            <li><span class="ac-ev ac-k-vacances_scolaires" aria-hidden="true">V?</span> À confirmer</li>
+            <li><span class="ac-ev ac-k-calc" aria-hidden="true">c</span> Férié vaudois (calculé)</li>
+          </ul>
+          <div class="card ac-day" id="ac-day" tabindex="-1" hidden></div>
 
           <h2 id="ac-list-title">Entrées de l'année</h2>
           <div class="ac-list" id="ac-list"></div>
