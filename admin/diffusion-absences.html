@@ -16,9 +16,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/css/onconic.css?v=20261128c">
-  <link rel="stylesheet" href="/assets/css/admin-nav.css?v=20261204a">
+  <link rel="stylesheet" href="/assets/css/admin-nav.css?v=20261204c">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
-  <script src="/assets/js/admin-nav.js?v=20261204a" defer></script>
+  <script src="/assets/js/admin-nav.js?v=20261204d" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/name-sort.js?v=20261128b" defer></script>
@@ -46,7 +46,7 @@
         <hr class="rule">
         <p class="form-msg" id="ug-status" role="status">Chargement…</p>
         <div id="df-tool" hidden>
-          <p class="muted">Quand l'absence d'un médecin est validée, modifiée ou annulée, le formulaire PDF part à la gestion des absences (inchangé), puis une copie part aux personnes ci-dessous avec les plages à bloquer ou débloquer dans Ultragenda. Les assistantes qui gèrent les agendas et les responsables de bloc voient la liste « Blocage Ultragenda » dans Absences. Un médecin cadre qui a une secrétaire n'a que sa secrétaire par défaut. Les fonctions des assistantes se règlent dans <a href="/admin/membres.html">Membres et accès</a>.</p>
+          <details class="help"><summary>Aide : qui reçoit les copies</summary><p class="muted">Quand l'absence d'un médecin est validée, modifiée ou annulée, le formulaire PDF part à la gestion des absences (inchangé), puis une copie part aux personnes ci-dessous avec les plages à bloquer ou débloquer dans Ultragenda. Les assistantes qui gèrent les agendas et les responsables de bloc voient la liste « Blocage Ultragenda » dans Absences. Un médecin cadre qui a une secrétaire n'a que sa secrétaire par défaut. Les fonctions des assistantes se règlent dans <a href="/admin/membres.html">Membres et accès</a>.</p></details>
           <p class="form-msg" id="df-msg" role="status" aria-live="polite"></p>
 
           <h2>Blocs</h2>
@@ -56,7 +56,7 @@
 
           <h2>Destinataires par médecin</h2>
           <p class="muted">Calcul par défaut d'après les cliniques actuelles, puis personnalisation : « ajouter » complète les destinataires par défaut, « remplacer » les remplace.</p>
-          <label class="ab-for">Rechercher un médecin<input id="df-q" type="search" autocomplete="off"></label>
+          <label class="ab-for df-search">Rechercher un médecin<input id="df-q" type="search" autocomplete="off"></label>
           <div id="df-sort-slot"></div>
           <div id="df-docs" class="aa-grid"></div>
         </div>

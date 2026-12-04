@@ -16,10 +16,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/css/onconic.css?v=20261128c">
-  <link rel="stylesheet" href="/assets/css/circuit.css?v=20261204b">
-  <link rel="stylesheet" href="/assets/css/admin-nav.css?v=20261204b">
+  <link rel="stylesheet" href="/assets/css/circuit.css?v=20261204d">
+  <link rel="stylesheet" href="/assets/css/admin-nav.css?v=20261204c">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
-  <script src="/assets/js/admin-nav.js?v=20261204b" defer></script>
+  <script src="/assets/js/admin-nav.js?v=20261204d" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/circuit-view.js?v=20261128a"></script>
@@ -54,8 +54,8 @@
           <section class="cc-sec" id="valideurs" aria-labelledby="aa-title" hidden>
             <h2 class="cc-eyebrow" id="aa-title">Qui valide</h2>
             <div id="aa-tool">
-              <p class="cc-hint">Pour chaque clinique, choisissez les médecins cadres qui valident les absences de ses membres. Un seul valideur suffit à décider. Sans valideur désigné, les demandes vont aux administrateurs, qui peuvent de toute façon tout valider. Seuls les médecins cadres cochés « Validateur des absences » sont proposés ; les autres se règlent dans <a href="/admin/membres.html">Membres et accès</a>.</p>
-              <p class="cc-hint">Le seuil d'absents simultanés déclenche un avertissement non bloquant pour le demandeur et le valideur : il est atteint quand le nombre de membres de la clinique absents le même jour (demandes en attente comprises) dépasse le maximum indiqué.</p>
+              <details class="help"><summary>Aide : qui valide</summary><p class="cc-hint">Pour chaque clinique, choisissez les médecins cadres qui valident les absences de ses membres. Un seul valideur suffit à décider. Sans valideur désigné, les demandes vont aux administrateurs, qui peuvent de toute façon tout valider. Seuls les médecins cadres cochés « Validateur des absences » sont proposés ; les autres se règlent dans <a href="/admin/membres.html">Membres et accès</a>.</p>
+              <p class="cc-hint">Le seuil d'absents simultanés déclenche un avertissement non bloquant pour le demandeur et le valideur : il est atteint quand le nombre de membres de la clinique absents le même jour (demandes en attente comprises) dépasse le maximum indiqué.</p></details>
               <p class="form-msg" id="aa-msg" role="status" aria-live="polite"></p>
               <div id="aa-sort-slot"></div>
               <div id="aa-list" class="aa-grid"></div>
@@ -84,7 +84,7 @@
               </div>
               <p class="form-msg" id="cc-box-msg" role="status" aria-live="polite"></p>
             </form>
-            <p class="cc-note" id="cc-note">Le circuit général s'applique à tous, sauf aux membres, rôles et cliniques attribués à un circuit alternatif (priorité : membre, rôle, clinique, puis général). Les validateurs de chaque clinique se désignent dans « Qui valide », ci-dessus. Rôles et accès : <a href="/admin/membres.html">Membres et accès</a>. Un administrateur peut valider à toute étape.</p>
+            <details class="help"><summary>Aide : circuits et priorités</summary><p class="cc-note" id="cc-note">Le circuit général s'applique à tous, sauf aux membres, rôles et cliniques attribués à un circuit alternatif (priorité : membre, rôle, clinique, puis général). Les validateurs de chaque clinique se désignent dans « Qui valide », ci-dessus. Rôles et accès : <a href="/admin/membres.html">Membres et accès</a>. Un administrateur peut valider à toute étape.</p></details>
             <p class="cc-hint" id="cc-hint-flow">Les étapes d'une même colonne sont simultanées ; les colonnes se suivent de gauche à droite. Les demandes déjà envoyées gardent leur circuit.</p>
             <div class="cc-pre" id="cc-pre"></div>
             <div class="cc-builder" id="cc-builder" role="group" aria-label="Colonnes du circuit"></div>

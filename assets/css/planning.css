@@ -131,6 +131,12 @@ button.pl-who:hover { text-decoration: underline; }
 .pl-dlg .pl-tab .btn { height: 34px; padding: 0 12px; font-size: .85rem; }
 .pl-actions .btn { height: 40px; }
 .pl-seg button { white-space: nowrap; }
+/* Écran tactile : cibles de 44 px */
+@media (pointer: coarse), (max-width: 900px) {
+  .pl { --pl-h: 44px; }
+  .pl .btn, .pl-actions .btn, .pl-dlg .btn, .pl-dlg .pl-tab .btn { height: 44px; }
+  .pl-seg { height: calc(var(--pl-h) + 2px); }
+}
 @media (max-width: 720px) {
   .pl-bar { gap: var(--space-2); }
   .pl-seg { display: flex; width: 100%; }

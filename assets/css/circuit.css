@@ -166,14 +166,16 @@
   .cc-scrim[hidden] { display: none; }
   .cc-panel { top: auto; left: 0; width: auto; max-height: 82vh; border-left: 0; border-top: 1px solid var(--navy-100); border-radius: 12px 12px 0 0; box-shadow: 0 -4px 16px rgba(0, 27, 77, .15); }
 }
+/* Écran tactile ou étroit : cibles de 44 px */
+@media (max-width: 700px), (pointer: coarse) {
+  .cc input[type="text"], .cc input[type="number"], .cc input[type="search"], .cc input[type="date"], .cc select, .cc-b, .cc-tab { height: 44px; min-height: 44px; }
+  .cc-ib { width: 44px; height: 44px; }
+  .cc .hive-back, .cc-pal-item, .cc-check, .cc-fold > summary, .cc-switch { min-height: 44px; }
+  .cc-plus { width: 44px; height: 44px; }
+  .cc-add { height: 44px; }
+}
+/* Téléphone seulement : colonnes empilées */
 @media (max-width: 700px) {
-  .cc input[type="text"], .cc input[type="number"], .cc input[type="search"], .cc input[type="date"], .cc select, .cc-b, .cc-tab { height: 40px; min-height: 40px; }
-  .cc-ib { width: 40px; height: 40px; }
-  .cc .hive-back { min-height: 44px; }
-  .cc-check { min-height: 40px; }
-  .cc-fold > summary { min-height: 40px; }
-  .cc-switch { min-height: 40px; }
-  .cc-pal-item { min-height: 44px; }
   .cc-head { flex-wrap: wrap; }
   .cc-tabs { flex-basis: 100%; }
   .cc-builder { flex-direction: column; overflow-x: visible; }
@@ -182,8 +184,7 @@
   .cc-gap.sim { flex-basis: 24px; }
   .cc-gap::before { left: 50%; right: auto; top: 0; bottom: 4px; width: 1px; height: auto; }
   .cc-gap::after { left: 50%; right: auto; top: auto; bottom: 0; transform: translateX(-50%); border: 4px solid transparent; border-top: 6px solid var(--navy-200); border-bottom: 0; }
-  .cc-plus { width: 40px; height: 40px; font-size: 1.1rem; }
-  .cc-add { height: 40px; }
+  .cc-plus { font-size: 1.1rem; }
   .cc-bar .cc-b { flex: 1 1 auto; }
   .cc-sim { flex-direction: column; align-items: stretch; }
   .cc-sim select, .cc-sim input { width: 100%; }
