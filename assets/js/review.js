@@ -131,7 +131,7 @@
     e.preventDefault();
     const role = $("rv-role").value, institution = document.querySelector('input[name="rv-inst"]:checked').value;
     const label = ROLES.find(([v]) => v === role)[1];
-    if (!confirm(`Inviter ${st.request.name} comme « ${label} » ?`)) return;
+    if (!(await OnconicDialog.confirm(`Inviter ${st.request.name} comme « ${label} » ?`, { confirmLabel: "Inviter" }))) return;
     $("rv-submit").disabled = true; say("Invitation…");
     let res;
     try { res = await call(true, { role, institution }); }

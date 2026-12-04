@@ -199,7 +199,7 @@
     const { error } = on
       ? await sb.from("contact_favorites").delete().in("contact_id", ids)
       : await sb.from("contact_favorites").insert({ contact_id: e.id });
-    if (error) return alert("Impossible de modifier les favoris : " + error.message);
+    if (error) return OnconicDialog.alert("Impossible de modifier les favoris : " + error.message, { title: "Action impossible" });
     if (on) ids.forEach((i) => state.favs.delete(i)); else state.favs.add(e.id);
     const open = new Set([...document.querySelectorAll(".an-card[open]")].map((x) => x.id));
     render();
@@ -315,9 +315,9 @@
   }
 
   async function remove(r) {
-    if (!confirm(`Supprimer ce numéro (${personName(r) || r.service}${lineLabel(r) ? ", " + lineLabel(r) : ""}) de l'annuaire pour tous les utilisateurs ?`)) return;
+    if (!(await OnconicDialog.confirm(`Supprimer ce numéro (${personName(r) || r.service}${lineLabel(r) ? ", " + lineLabel(r) : ""}) de l'annuaire pour tous les utilisateurs ?`, { confirmLabel: "Supprimer", danger: true }))) return;
     const { error } = await sb.from("contacts").delete().eq("id", r.id);
-    if (error) return alert("Suppression refusée : " + error.message);
+    if (error) return OnconicDialog.alert("Suppression refusée : " + error.message, { title: "Action impossible" });
     await refresh();
   }
 

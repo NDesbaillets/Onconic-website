@@ -110,12 +110,12 @@ async function open(viewport) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  page.on('dialog', (d) => d.accept());
   await page.goto(BASE + '/admin/circuit-absences.html');
   await page.locator('#cc-tool').waitFor({ state: 'visible' });
   await page.locator('#cc-builder .cc-col').first().waitFor();
   return page;
 }
+const dlg = (p, label) => p.locator('dialog[open] button', { hasText: label }).click(); // clique le vrai dialogue de l'application
 const calls = (p, name) => p.evaluate((n) => window.__calls.filter((c) => c[0] === n), name);
 const labels = (p) => p.evaluate(() => [...document.querySelectorAll('#cc-builder .cc-col')].map((c) => [...c.querySelectorAll('.cc-card-label')].map((l) => l.textContent)));
 const card = (p, txt) => p.locator('#cc-builder .cc-card', { hasText: txt });
@@ -238,12 +238,14 @@ try {
 
   // Enregistrement : erreur serveur dans .form-msg, puis succès et avertissement
   await p.click('#cc-save');
+  await dlg(p, 'Enregistrer');
   await p.locator('#cc-ed-msg.error').waitFor();
   assert.match(await p.locator('#cc-ed-msg').innerText(), /refusé par le serveur/);
   await card(p, 'ERREUR').click();
   await p.getByLabel('Libellé de l\'étape').fill('Avis de la direction');
   await p.keyboard.press('Escape');
   await p.click('#cc-save');
+  await dlg(p, 'Enregistrer');
   await p.locator('#cc-ed-msg.ok').waitFor();
   assert.match(await p.locator('#cc-ed-msg').innerText(), /Circuit enregistré\. Avertissement fictif du serveur\./);
   const saved = (await calls(p, 'absence_circuit_save')).pop()[1];
@@ -263,15 +265,46 @@ try {
   }
   ok('enregistrement : erreur serveur, succès, avertissement, charge utile');
 
+  // Refus de la suppression (Annuler, puis Échap) : étape et panneau restent, aucune RPC d'écriture
+  const writes = () => p.evaluate(() => window.__calls.filter((c) => /_(save|create|rename|delete|reorder|assign_all)$/.test(c[0])).length);
+  const w0 = await writes();
+  await card(p, 'CDC et cadres').click();
+  for (const how of ['Annuler', 'Escape']) {
+    await p.getByRole('button', { name: 'Supprimer l\'étape' }).click();
+    await p.locator('dialog[open]').waitFor();
+    if (how === 'Escape') await p.keyboard.press('Escape'); else await dlg(p, 'Annuler');
+    await p.locator('dialog').waitFor({ state: 'detached' });
+    assert.equal(await card(p, 'CDC et cadres').count(), 1, how + ' : l\'étape reste');
+    assert.equal(await p.locator('#cc-panel').isVisible(), true, how + ' : le panneau reste ouvert');
+  }
+  assert.equal(await writes(), w0, 'aucune RPC d\'écriture');
+  await p.keyboard.press('Escape');
+  ok('suppression refusée : Annuler et Échap gardent l\'étape et le panneau');
+
   // Suppression d'une étape depuis le panneau, puis annulation
   await card(p, 'CDC et cadres').click();
   await p.getByRole('button', { name: 'Supprimer l\'étape' }).click();
+  await dlg(p, 'Supprimer');
+  await p.waitForFunction(() => !document.querySelector('#cc-builder')?.textContent.includes('CDC et cadres'));
   assert.equal(await card(p, 'CDC et cadres').count(), 0);
   assert.equal(await p.locator('#cc-panel').isVisible(), false);
   assert.equal(await p.locator('#cc-dirty').isVisible(), true);
   await p.click('#cc-cancel');
   assert.equal(await card(p, 'CDC et cadres').count(), 1);
   ok('suppression depuis le panneau et annulation');
+
+  // Garde de navigation : changer de circuit avec des modifications non enregistrées demande confirmation
+  await card(p, 'CDC et cadres').click();
+  await p.getByRole('button', { name: 'Supprimer l\'étape' }).click();
+  await dlg(p, 'Supprimer');
+  await p.locator('#cc-tabs .cc-tab', { hasText: 'Cadres' }).click();
+  await p.locator('dialog[open] button', { hasText: 'Annuler' }).waitFor();
+  await dlg(p, 'Annuler');
+  assert.equal(await p.locator('#cc-tabs .cc-tab.active').innerText(), 'Circuit général', 'refus : on reste sur le circuit');
+  await p.locator('#cc-tabs .cc-tab', { hasText: 'Cadres' }).click();
+  await dlg(p, 'Abandonner');
+  await p.locator('#cc-tabs .cc-tab.active', { hasText: 'Cadres' }).waitFor();
+  ok('changement de circuit avec modifications non enregistrées : refus puis abandon');
 
   // Circuit alternatif : son schéma, ses attributions cochées, renommage et suppression disponibles
   await p.locator('#cc-tabs .cc-tab', { hasText: 'Cadres' }).click();
@@ -328,6 +361,7 @@ try {
   await p.locator('#cc-tabs .cc-tab.active', { hasText: 'Renommé' }).waitFor();
   assert.equal(await card(p, 'Édition en cours').count(), 1, 'le renommage garde les modifications');
   await p.click('#cc-delete');
+  await dlg(p, 'Supprimer');
   await p.locator('#cc-tabs .cc-tab.active', { hasText: 'Circuit général' }).waitFor();
   assert.deepEqual(await p.locator('#cc-tabs .cc-tab').allInnerTexts(), ['Circuit général', 'Cadres', 'Urologie']);
   assert.equal((await calls(p, 'absence_circuit_delete')).pop()[1].p_circuit, 13);

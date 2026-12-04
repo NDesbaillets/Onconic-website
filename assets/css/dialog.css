@@ -1,0 +1,24 @@
+/* Dialogue commun de confirmation (assets/js/dialog.js). Angles droits, boutons de 44 px. */
+dialog.oc-dialog {
+  border: 0; border-top: 4px solid var(--amber-500); border-radius: 0; padding: 0;
+  width: min(32rem, calc(100vw - 2 * var(--space-3))); max-height: calc(100vh - 2 * var(--space-3));
+  background: var(--paper); color: var(--ink-900); overflow: auto;
+  box-shadow: 0 12px 40px rgba(0, 18, 58, .25);
+}
+dialog.oc-dialog::backdrop { background: rgba(0, 18, 58, .55); }
+.oc-dialog-box { padding: var(--space-4); }
+.oc-dialog h2 { font-size: 1.25rem; margin: 0 0 var(--space-3); }
+.oc-dialog p { margin: 0 0 var(--space-4); max-width: none; white-space: pre-line; overflow-wrap: anywhere; }
+.oc-dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
+.oc-dialog-actions .btn { min-height: 44px; padding: 0 var(--space-4); }
+@media (max-width: 520px) {
+  dialog.oc-dialog { width: 100%; max-width: 100%; margin: auto 0 0; }
+  .oc-dialog-box { padding: var(--space-3); }
+  .oc-dialog-actions { flex-direction: column-reverse; }
+  .oc-dialog-actions .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.oc-dialog[open] { animation: oc-dialog-in .15s ease-out; }
+  @keyframes oc-dialog-in { from { opacity: 0; transform: translateY(8px); } }
+}
+.oc-dialog .btn.lt-danger, .oc-dialog .btn.lt-danger:hover { background: var(--danger); border-color: var(--danger); color: var(--white); }

@@ -171,7 +171,7 @@
       const del = el("button", "btn btn-outline lt-danger", "Retirer");
       del.type = "button";
       del.addEventListener("click", async () => {
-        if (!confirm(`Retirer le changement du ${eu(x.valid_from)} pour ${nameOf(r)} ?`)) return;
+        if (!(await OnconicDialog.confirm(`Retirer le changement du ${eu(x.valid_from)} pour ${nameOf(r)} ?`, { confirmLabel: "Retirer", danger: true }))) return;
         const { error } = await sb.rpc("admin_clinic_change_delete", { p_user: r.id, p_from: String(x.valid_from).slice(0, 10) });
         if (error) return say("Refusé : " + error.message, "error");
         say(`${nameOf(r)} : changement du ${eu(x.valid_from)} retiré.`, "ok");
@@ -234,7 +234,7 @@
       const out = el("span", "muted am-resend-msg");
       const b = el("button", "btn btn-outline ug-copy", "Renvoyer l'invitation"); b.type = "button";
       b.addEventListener("click", async () => {
-        if (!confirm(`Renvoyer à ${r.email} un lien pour choisir son mot de passe et activer son compte ?`)) return;
+        if (!(await OnconicDialog.confirm(`Renvoyer à ${r.email} un lien pour choisir son mot de passe et activer son compte ?`, { confirmLabel: "Renvoyer" }))) return;
         b.disabled = true; out.textContent = "Envoi…";
         const { data, error } = await sb.functions.invoke("resend-invite", { body: { user_id: r.id } });
         b.disabled = false;
@@ -270,7 +270,7 @@
       const to = sel.value;
       const msg = to === "admin" ? `Donner les droits administrateur complets à ${nameOf(r)} ?`
         : `Passer ${nameOf(r)} de « ${ROLE_LABEL[r.role]} » à « ${ROLE_LABEL[to]} » ? Ses accès reviendront aux valeurs par défaut du nouveau rôle.`;
-      if (!confirm(msg)) { sel.value = r.role; return; }
+      if (!(await OnconicDialog.confirm(msg, { confirmLabel: "Changer le rôle", danger: to === "admin" }))) { sel.value = r.role; return; }
       const { error } = await sb.rpc("admin_set_role", { p_user: r.id, p_role: to });
       if (error) { sel.value = r.role; return say("Refusé : " + error.message, "error"); }
       say(`${nameOf(r)} : rôle « ${ROLE_LABEL[to]} » enregistré.`, "ok");
@@ -357,7 +357,7 @@
       const cb = el("input");
       cb.type = "checkbox"; cb.checked = !!r.absence_validator;
       cb.addEventListener("change", async () => {
-        if (!cb.checked && (r.validates || []).length && !confirm(`Décocher retire ${nameOf(r)} de la validation des absences (${r.validates.join(", ")}). Continuer ?`)) { cb.checked = true; return; }
+        if (!cb.checked && (r.validates || []).length && !(await OnconicDialog.confirm(`Décocher retire ${nameOf(r)} de la validation des absences (${r.validates.join(", ")}). Continuer ?`, { confirmLabel: "Décocher", danger: true }))) { cb.checked = true; return; }
         cb.disabled = true;
         const { error } = await sb.rpc("admin_set_absence_validator", { p_user: r.id, p_on: cb.checked });
         if (error) { cb.checked = !cb.checked; cb.disabled = false; return say("Refusé : " + error.message, "error"); }

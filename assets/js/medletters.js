@@ -385,9 +385,9 @@
       row.append(button("Voir / modifier", "btn btn-outline ug-copy", () => editTemplate(t, li)));
       if (drafts) row.append(button("Valider", "btn ug-copy", () => patch(t.id, { status: "validated", validated_by: state.uid, validated_at: new Date().toISOString() })));
       row.append(button("Supprimer", "btn btn-outline ug-copy lt-danger", async () => {
-        if (!confirm(`Supprimer « ${t.title} » ?`)) return;
+        if (!(await OnconicDialog.confirm(`Supprimer « ${t.title} » ?`, { confirmLabel: "Supprimer", danger: true }))) return;
         const { error } = await sb.from("medletter_templates").delete().eq("id", t.id);
-        if (error) return alert(error.message);
+        if (error) return OnconicDialog.alert(error.message, { title: "Action impossible" });
         await loadTemplates();
       }));
       li.append(head, row);
@@ -398,7 +398,7 @@
 
   async function patch(id, values) {
     const { error } = await sb.from("medletter_templates").update(values).eq("id", id);
-    if (error) return alert("Enregistrement refusé : " + error.message);
+    if (error) return OnconicDialog.alert("Enregistrement refusé : " + error.message, { title: "Action impossible" });
     await loadTemplates();
   }
 
@@ -462,7 +462,7 @@
       box.append(el("p", "ml-import-file", file.name + (piiOf(text).length ? " : attention, " + piiOf(text).join(", ") + " détecté(s), à retirer avant enregistrement" : "")));
       box.append(editor(Object.assign(meta, { body: text }), async (v) => {
         const { error } = await sb.from("medletter_templates").insert(Object.assign(v, { source_file: file.name, origin: "import", status: "validated", validated_by: state.uid, validated_at: new Date().toISOString() }));
-        if (error) return alert("Enregistrement refusé : " + error.message);
+        if (error) return OnconicDialog.alert("Enregistrement refusé : " + error.message, { title: "Action impossible" });
         box.remove();
         await loadTemplates();
       }));
@@ -482,7 +482,7 @@
       const c = el("input"); c.type = "checkbox"; c.checked = m.med_plus;
       c.addEventListener("change", async () => {
         const { error: e } = await sb.rpc("medletters_set_access", { p_user: m.id, p_on: c.checked });
-        if (e) { c.checked = !c.checked; alert(e.message); }
+        if (e) { c.checked = !c.checked; OnconicDialog.alert(e.message, { title: "Action impossible" }); }
       });
       lab.append(c, el("span", null, m.name + (m.institution ? ` · ${m.institution}` : "")));
       const li = el("li"); li.append(lab); ul.append(li);
@@ -531,12 +531,12 @@
     for (const id of FIELDS) $(id).addEventListener("input", () => { if ($("ml-pii").textContent || $(id).classList.contains("ml-bad")) checkPii(); });
     for (const id of FIELDS) $(id).addEventListener("blur", checkPii);
     $("ml-form").addEventListener("submit", generate);
-    $("ml-reset").addEventListener("click", () => {
-      if (!confirm("Effacer la saisie et la lettre ?")) return;
+    $("ml-reset").addEventListener("click", async () => {
+      if (!(await OnconicDialog.confirm("Effacer la saisie et la lettre ?", { confirmLabel: "Effacer", danger: true }))) return;
       $("ml-form").reset(); $("ml-text").value = ""; $("ml-out").hidden = true; state.cache.clear(); state.stageAuto = "";
       checkPii(); renderMatch(); renderChips(); updateStage();
     });
-    $("ml-docx").addEventListener("click", () => downloadDocx().catch((e) => alert(e.message)));
+    $("ml-docx").addEventListener("click", () => downloadDocx().catch((e) => OnconicDialog.alert(e.message, { title: "Action impossible" })));
     $("ml-copy").addEventListener("click", async (e) => {
       try { await navigator.clipboard.writeText($("ml-text").value); e.target.textContent = "Copié"; } catch (x) { e.target.textContent = "Copie impossible"; }
       setTimeout(() => (e.target.textContent = "Copier le texte"), 1500);

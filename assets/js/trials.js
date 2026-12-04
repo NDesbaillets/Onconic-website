@@ -663,9 +663,9 @@
     else bar.append(button("Repasser en brouillon", "btn btn-outline ug-copy", () => patch(r, { status: "draft" })));
     bar.append(button("Dupliquer", "btn btn-outline ug-copy", () => edit(null, Object.assign(pick(r), { slug: r.slug + "-copie" }))));
     if (state.admin) bar.append(button("Supprimer", "btn btn-outline ug-copy lt-danger", async () => {
-      if (!confirm(`Supprimer la fiche ${r.acronym} ?`)) return;
+      if (!(await OnconicDialog.confirm(`Supprimer la fiche ${r.acronym} ?`, { confirmLabel: "Supprimer", danger: true }))) return;
       const { error } = await sb.from("key_trials").delete().eq("id", r.id);
-      if (error) return alert("Suppression refusée : " + error.message);
+      if (error) return OnconicDialog.alert("Suppression refusée : " + error.message, { title: "Action impossible" });
       await refresh();
     }));
     return bar;
@@ -692,7 +692,7 @@
     it.append(el("p", "muted kt-flag-meta", `${f.author_name || "Membre"} · ${new Date(f.created_at).toLocaleDateString("fr-CH")}`));
     if (withResolve) it.append(button("Marquer comme traité", "btn btn-outline ug-copy", async () => {
       const { error } = await sb.from("trial_flags").update({ resolved_at: new Date().toISOString() }).eq("id", f.id);
-      if (error) return alert("Refusé : " + error.message);
+      if (error) return OnconicDialog.alert("Refusé : " + error.message, { title: "Action impossible" });
       await refresh();
     }));
     return it;
@@ -746,7 +746,7 @@
 
   async function patch(r, values) {
     const { error } = await sb.from("key_trials").update(values).eq("id", r.id);
-    if (error) return alert("Enregistrement refusé : " + error.message);
+    if (error) return OnconicDialog.alert("Enregistrement refusé : " + error.message, { title: "Action impossible" });
     await refresh(r.slug);
   }
 

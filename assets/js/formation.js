@@ -236,7 +236,7 @@
         } else {
           if (file.size > MAX_HTML) return err("Fichier HTML trop lourd (max. 15 Mo) : compressez les images.");
           const html = await file.text();
-          if (hasExternal(html) && !confirm("Ce fichier appelle des ressources externes (scripts, images ou styles en ligne). Elles ne s'afficheront pas. Intégrez-les au fichier. Déposer quand même ?")) { msg.textContent = ""; return; }
+          if (hasExternal(html) && !(await OnconicDialog.confirm("Ce fichier appelle des ressources externes (scripts, images ou styles en ligne). Elles ne s'afficheront pas. Intégrez-les au fichier. Déposer quand même ?", { confirmLabel: "Déposer" }))) { msg.textContent = ""; return; }
           ex = extractHtml(html);
         }
         rec.slides = ex.slides;
@@ -288,9 +288,9 @@
   }
 
   async function remove(r) {
-    if (!confirm(`Supprimer le recueil « ${r.title} » ?`)) return;
+    if (!(await OnconicDialog.confirm(`Supprimer le recueil « ${r.title} » ?`, { confirmLabel: "Supprimer", danger: true }))) return;
     const { error } = await sb.from("trainings").delete().eq("id", r.id);
-    if (error) return alert("Suppression refusée : " + error.message);
+    if (error) return OnconicDialog.alert("Suppression refusée : " + error.message, { title: "Action impossible" });
     await sb.storage.from(BUCKET).remove([r.file_path].concat(r.source_path ? [r.source_path] : []));
     await refresh();
   }

@@ -49,8 +49,8 @@
     row.append(lab, save);
     if (r.active) {
       const stop = el("button", "btn btn-outline", "Mettre fin maintenant"); stop.type = "button";
-      stop.addEventListener("click", () => {
-        if (confirm(`Mettre fin à l'accès de ${r.first_name || r.email} ? La personne est déconnectée et ne peut plus se reconnecter.`)) setUntil(r, addDays(-1), msg);
+      stop.addEventListener("click", async () => {
+        if (await OnconicDialog.confirm(`Mettre fin à l'accès de ${r.first_name || r.email} ? La personne est déconnectée et ne peut plus se reconnecter.`, { confirmLabel: "Mettre fin", danger: true })) setUntil(r, addDays(-1), msg);
       });
       row.append(stop);
     }

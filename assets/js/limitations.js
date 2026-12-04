@@ -517,8 +517,8 @@
   function setupCart() {
     loadCart(); renderCart();
     $("ls-cart-copy").addEventListener("click", (e) => copy(e.target, cartText(), "Copier tout"));
-    $("ls-cart-clear").addEventListener("click", () => {
-      if (!confirm("Vider le panier d'ordonnance ?")) return;
+    $("ls-cart-clear").addEventListener("click", async () => {
+      if (!(await OnconicDialog.confirm("Vider le panier d'ordonnance ?", { confirmLabel: "Vider", danger: true }))) return;
       state.cart = []; saveCart(); renderCart(); render();
     });
   }
@@ -639,7 +639,7 @@
     if (r && r.status === "validated") row.append(button("Repasser en brouillon", "btn btn-outline", () => save(r.id, { status: "draft", validated_at: null, validated_by: null }, msg)));
     if (r) row.append(button("Dupliquer pour une autre indication", "btn btn-outline", () => openEditor(null, Object.assign({}, r, { indication: "", indication_match: "", status: "draft" }))));
     if (r) row.append(button("Supprimer", "btn btn-outline lt-danger", async () => {
-      if (!confirm("Supprimer ce texte d'ordonnance ?")) return;
+      if (!(await OnconicDialog.confirm("Supprimer ce texte d'ordonnance ?", { confirmLabel: "Supprimer", danger: true }))) return;
       const { error } = await sb.from("sl_rx").delete().eq("id", r.id);
       if (error) { msg.className = "form-msg error"; msg.textContent = error.message; return; }
       box.replaceChildren(); await reloadRx();
@@ -654,7 +654,7 @@
     const q = id ? sb.from("sl_rx").update(values).eq("id", id) : sb.from("sl_rx").insert(values);
     const { error } = await q;
     if (error) {
-      if (msg) { msg.className = "form-msg error"; msg.textContent = "Enregistrement refusé : " + error.message; } else alert(error.message);
+      if (msg) { msg.className = "form-msg error"; msg.textContent = "Enregistrement refusé : " + error.message; } else OnconicDialog.alert(error.message, { title: "Action impossible" });
       return;
     }
     if (msg) { msg.className = "form-msg ok"; msg.textContent = "Enregistré."; }

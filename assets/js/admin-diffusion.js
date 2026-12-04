@@ -35,7 +35,7 @@
     if (b.id) {
       const del = el("button", "btn btn-outline lt-danger", "Supprimer"); del.type = "button";
       del.addEventListener("click", async () => {
-        if (!confirm(`Supprimer le bloc « ${b.name} » ? Les cliniques n'auront plus de boîte commune.`)) return;
+        if (!(await OnconicDialog.confirm(`Supprimer le bloc « ${b.name} » ? Les cliniques n'auront plus de boîte commune.`, { confirmLabel: "Supprimer", danger: true }))) return;
         const { error } = await sb.rpc("admin_bloc_delete", { p_id: b.id });
         if (error) return say(error.message, "error");
         say("Bloc supprimé.", "ok"); await load();

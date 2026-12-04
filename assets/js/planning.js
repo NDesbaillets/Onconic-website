@@ -576,7 +576,7 @@
   $("pl-feed-copy").addEventListener("click", async (e) => {
     try { await navigator.clipboard.writeText($("pl-feed-url").value); e.target.textContent = "Copié"; } catch (x) { $("pl-feed-url").select(); }
   });
-  $("pl-feed-reset").addEventListener("click", () => { if (confirm("Créer un nouveau lien ? Les agendas abonnés avec l'ancien lien (planning, absences, congrès) cesseront d'être mis à jour.")) showFeed(true); });
+  $("pl-feed-reset").addEventListener("click", async () => { if (await OnconicDialog.confirm("Créer un nouveau lien ? Les agendas abonnés avec l'ancien lien (planning, absences, congrès) cesseront d'être mis à jour.", { confirmLabel: "Créer un lien" })) showFeed(true); });
 
   // ----- Navigation -----
   function seg(attr, fn) {

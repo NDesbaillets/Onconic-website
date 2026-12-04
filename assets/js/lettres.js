@@ -385,9 +385,9 @@
   }
 
   async function remove(r) {
-    if (!confirm(`Supprimer définitivement la lettre « ${r.title} » ?`)) return;
+    if (!(await OnconicDialog.confirm(`Supprimer définitivement la lettre « ${r.title} » ?`, { confirmLabel: "Supprimer", danger: true }))) return;
     const { error } = await sb.rpc("letters_delete", { p_id: r.id });
-    if (error) return alert("Suppression refusée : " + error.message);
+    if (error) return OnconicDialog.alert("Suppression refusée : " + error.message, { title: "Action impossible" });
     await refresh();
   }
 
@@ -479,7 +479,7 @@
     $("lt-index").addEventListener("change", read);
     $("lt-docx").addEventListener("change", read);
     $("ug-import").addEventListener("click", async () => {
-      if (!parsed || !confirm(`Remplacer toutes les lettres par ${parsed.rows.length > 1 ? "ces " + parsed.rows.length + " lettres" : "cette lettre"} ?`)) return;
+      if (!parsed || !(await OnconicDialog.confirm(`Remplacer toutes les lettres par ${parsed.rows.length > 1 ? "ces " + parsed.rows.length + " lettres" : "cette lettre"} ?`, { confirmLabel: "Remplacer", danger: true }))) return;
       $("ug-import").disabled = true;
       out.className = "form-msg";
       out.textContent = "Import en cours…";

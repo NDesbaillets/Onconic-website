@@ -66,8 +66,7 @@ try {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  p.on('dialog', (d) => d.accept());
-  await p.goto(BASE + '/app/absences.html');
+    await p.goto(BASE + '/app/absences.html');
   await p.locator('#ab-tool').waitFor({ state: 'visible' });
   const calls = (name) => p.evaluate((n) => window.__calls.filter((c) => c.name === n), name);
 
@@ -79,6 +78,7 @@ try {
   assert.equal(await p.getByRole('button', { name: 'Supprimer', exact: true }).count(), 0);
   assert.match(await p.locator('#ab-mine-list').innerText(), /reste consultable dans l'historique/);
   await p.getByRole('button', { name: 'Archiver', exact: true }).click();
+  await p.locator('dialog[open] button', { hasText: 'Archiver' }).click(); // vrai dialogue de confirmation
   await p.waitForFunction(() => window.__calls.some((c) => c.name === 'absence_delete_rejected'));
   assert.match(await p.locator('#ab-mine-msg').innerText(), /archivée/);
   ok('Mes absences : numéro, archivage, message d\'historique');
