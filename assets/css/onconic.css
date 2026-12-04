@@ -549,6 +549,9 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 .hex-locked:hover { transform: none; }
 .hex-locked .hex-in { background: var(--navy-700); }
 @media (max-width: 560px) { .hive-group .hex-row { justify-content: center; } }
+/* Ruche : grille de demi-colonnes remplie par auth.js (rangées impaires décalées d'une demi-alvéole) */
+.hive-group .hex-comb { display: grid; justify-content: center; grid-auto-rows: calc(var(--w) * .866); padding-bottom: calc(var(--w) * .3); gap: 0; }
+.hive-group .hex-comb .hex { justify-self: center; margin-top: calc(var(--g) * .577); }
 .hive-back { display: inline-flex; align-items: center; min-height: 44px; font-size: .95rem; font-weight: 500; text-decoration: none; margin-bottom: var(--space-2); }
 .hive-back:hover { text-decoration: underline; }
 .cg-detail { margin-top: var(--space-4); display: grid; gap: var(--space-2); scroll-margin-top: 90px; }

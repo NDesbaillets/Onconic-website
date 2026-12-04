@@ -163,6 +163,29 @@
   // Espace connecté : redirige si pas de session, affiche les espaces selon le rôle
   const app = document.getElementById("hive-app");
   if (app) {
+    // Alvéoles imbriquées en ruche : rangées de n puis n-1 alvéoles visibles, centrées (grille de demi-colonnes, voir .hex-comb)
+    const combLayout = (row) => {
+      const w = parseFloat(getComputedStyle(row).getPropertyValue("--w"));
+      if (!row.clientWidth || !w) return; // groupe masqué : recalculé à son affichage
+      const n = Math.max(2, Math.floor(row.clientWidth / w));
+      row.style.gridTemplateColumns = `repeat(${2 * n}, calc(var(--w) / 2))`;
+      let r = 0, i = 0;
+      const tiles = [...row.querySelectorAll(".hex")].filter((el) => !el.hidden);
+      while (i < tiles.length) {
+        const cap = r % 2 ? n - 1 : n, k = Math.min(cap, tiles.length - i);
+        for (let j = 0; j < k; j++) {
+          tiles[i + j].style.gridRow = r + 1;
+          tiles[i + j].style.gridColumn = `${1 + n - k + 2 * j} / span 2`;
+        }
+        i += k; r++;
+      }
+    };
+    app.querySelectorAll(".hex-row").forEach((row) => {
+      row.classList.add("hex-comb");
+      const redo = () => combLayout(row);
+      if (window.ResizeObserver) new ResizeObserver(redo).observe(row); else window.addEventListener("resize", redo);
+      new MutationObserver(redo).observe(row, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+    });
     (async () => {
       if (!sb) return (location.href = base + (lang === "fr" ? "/the-hive.html" : "/hive.html"));
       const { data } = await sb.auth.getSession();
