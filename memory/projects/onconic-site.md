@@ -14,3 +14,9 @@
 - Tâche planifiée « Veille congrès Onconic (mensuelle) » (1er de chaque mois, 7h37 Zurich, fenêtre de 18 mois, créée le 01.11.2026) ; l'ancienne tâche trimestrielle est désactivée. Le connecteur Supabase ne peut pas être attaché par Claude : à ajouter dans l'interface des tâches planifiées, sinon la tâche ne rend qu'une requête SQL à coller.
 - Lettres Word à corriger puis redéposer : titre de la lettre atezolizumab 1L ; Tafinlar® au lieu de Mekinist® dans dabrafenib-trametinib.
 - Proposés non retenus pour l'instant : 2FA admin, page d'administration des membres.
+
+## Menu « Mes outils » (04.12.2026)
+- En-tête de toutes les pages connectées sauf la ruche et la page de compte anglaise `app/account.html` : `assets/js/tools-menu.js` et `assets/css/tools-menu.css`, bouton de divulgation sous « The Hive » (accordéon dans le menu hamburger sur téléphone).
+- Entrées : constante `TOOLS` du script, recopiée des alvéoles de `fr/app/index.html`. Droits calculés comme la ruche (`current_role_name`, `my_tools`, repli sur les rôles) ; les outils non autorisés sont absents, pas grisés ; rôle `member` ou lecture en échec : pas de menu. La base reste la référence.
+- Garde-fou : `tests/absences/tools-menu-ui.mjs` lit la ruche et vérifie adresses, clés d'outil, rôles et drapeaux.
+- Limite : deux listes à tenir en phase (ruche et `TOOLS`) ; toute nouvelle alvéole s'ajoute aux deux.
