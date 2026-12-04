@@ -5,7 +5,9 @@
   const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
   const VD = window.OnconicHolidays;
   const $ = (id) => document.getElementById(id);
-  const state = { entries: [], year: new Date().getFullYear(), editing: null, pending: null };
+  const state = { entries: [], year: new Date().getFullYear(), editing: null, pending: null, view: "list", anchor: null, winLen: 42, sel: null };
+  const VIEWS = ["list", "week", "month", "window"];
+  const LET = { ferie: "F", presence_obligatoire: "P", evenement: "E", vacances_scolaires: "V", calc: "c" };
 
   const KIND = { ferie: "Férié ajouté", presence_obligatoire: "Présence obligatoire", evenement: "Événement", vacances_scolaires: "Vacances scolaires", calc: "Férié vaudois (calculé)" };
   const HELP = {
@@ -36,16 +38,19 @@
   const errText = (e) => (e && e.message ? e.message : "erreur inconnue");
 
   // ----- Liste de l'année : entrées manuelles et importées, plus fériés vaudois calculés (lecture seule) -----
-  function visibleRows() {
-    const y = state.year, ys = `${y}-01-01`, ye = `${y}-12-31`;
+  function matcher() {
     const kind = $("ac-filter-kind").value, q = norm($("ac-q").value.trim());
+    return (k, label) => (!kind || k === kind) && (!q || norm(label + " " + KIND[k]).includes(q));
+  }
+  function visibleRows() {
+    const y = state.year, ys = `${y}-01-01`, ye = `${y}-12-31`, hit = matcher();
     const rows = state.entries.filter((c) => day(c.start_date) <= ye && day(c.end_date) >= ys).map((c) => ({ calc: false, c, start: day(c.start_date), label: c.label, kind: c.kind }));
     VD.list(y).forEach((h) => rows.push({ calc: true, start: h.date, end: h.date, label: h.label, kind: "calc" }));
     return rows
-      .filter((r) => (!kind || r.kind === kind) && (!q || norm(r.label + " " + KIND[r.kind]).includes(q)))
+      .filter((r) => hit(r.kind, r.label))
       .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.calc === b.calc ? 0 : a.calc ? 1 : -1));
   }
-  function renderList() {
+  function drawList() {
     const list = $("ac-list");
     list.replaceChildren();
     $("ac-year").value = state.year;
@@ -73,6 +78,123 @@
       if (by.length) item.append(el("p", "muted ac-by", by.join(", ")));
       list.append(item);
     }
+  }
+
+  // ----- Vues calendrier (semaine, mois, fenêtre glissante) : lecture de state.entries, tout le calendrier est déjà chargé -----
+  const pd = (d) => new Date(d + "T00:00:00Z");
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const addDays = (d, n) => { const x = pd(d); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
+  const addMonths = (d, n) => { const x = pd(d), t = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 1)); t.setUTCDate(Math.min(x.getUTCDate(), new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate())); return iso(t); };
+  const monday = (d) => addDays(d, -((pd(d).getUTCDay() + 6) % 7));
+  const todayIso = () => { const n = new Date(); return iso(new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()))); };
+  const WD = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+  const mobile = window.matchMedia("(max-width: 520px)");
+  const monthName = (d, o) => pd(d).toLocaleDateString("fr-CH", Object.assign({ timeZone: "UTC" }, o));
+
+  // Période affichée : [from, to] selon la vue
+  function range() {
+    const a = state.anchor;
+    if (state.view === "week") { const f = monday(a); return [f, addDays(f, 6)]; }
+    if (state.view === "month") { const f = a.slice(0, 8) + "01"; return [f, addDays(addMonths(f, 1), -1)]; }
+    return [a, addDays(a, state.winLen - 1)];
+  }
+  // Entrées de chaque jour de la période (filtres Type et Recherche appliqués) : { c, calc, kind, label }
+  function itemsByDay(from, to) {
+    const hit = matcher(), by = new Map();
+    const put = (d, it) => { if (!by.has(d)) by.set(d, []); by.get(d).push(it); };
+    for (const c of state.entries) {
+      if (day(c.start_date) > to || day(c.end_date) < from || !hit(c.kind, c.label)) continue;
+      for (let d = day(c.start_date) < from ? from : day(c.start_date); d <= day(c.end_date) && d <= to; d = addDays(d, 1)) put(d, { c, kind: c.kind, label: c.label });
+    }
+    for (let d = from; d <= to; d = addDays(d, 1)) { const h = VD.holidayOf(d); if (h && hit("calc", h)) put(d, { calc: true, kind: "calc", label: h }); }
+    return by;
+  }
+  const letterOf = (it) => (LET[it.kind] || "?") + (it.c && it.c.to_confirm ? "?" : "");
+  const describe = (it, d) => `${it.label}, ${KIND[it.kind] || it.kind}${it.c && it.c.to_confirm ? ", à confirmer" : ""}, ${it.c ? period(it.c.start_date, it.c.end_date) : fmtCH(d)}`;
+  function prefill(d) {
+    if (state.editing) resetForm();
+    $("ac-start").value = d; $("ac-end").value = d;
+    $("ac-form").scrollIntoView({ block: "center" });
+    $("ac-label").focus({ preventScroll: true });
+  }
+  function showDay(d, items) {
+    state.sel = d;
+    const box = $("ac-day");
+    box.replaceChildren(el("h3", null, fmtCH(d)));
+    if (!items.length) box.append(el("p", "muted", "Aucune entrée ce jour."));
+    for (const it of items) {
+      const row = el("div", "ac-dayrow");
+      row.append(el("span", "ac-ev ac-k-" + it.kind, letterOf(it)), el("span", "ac-label", describe(it, d)));
+      if (it.c) row.append(button("Modifier", "btn btn-outline", () => startEdit(it.c)));
+      box.append(row);
+    }
+    box.append(button("Ajouter une entrée ce jour", "btn", () => prefill(d)));
+    box.hidden = false;
+  }
+  function drawCal() {
+    const [from, to] = range(), by = itemsByDay(from, to), today = todayIso(), small = mobile.matches;
+    const g = el("div", "ac-grid" + (small ? " ac-small" : ""));
+    WD.forEach((w) => g.append(el("div", "ac-wd", w)));
+    let shown = null;
+    for (let d = monday(from); d <= addDays(monday(to), 6); d = addDays(d, 1)) {
+      const out = d < from || d > to, num = pd(d).getUTCDate();
+      const cell = el(small && !out ? "button" : "div", "ac-cell" + (out ? " ac-out" : "") + (d === today ? " ac-today" : "") + (state.sel === d ? " ac-sel" : ""));
+      const head = (num === 1 || d === from ? monthName(d, { month: "short" }) + " " : "") + num;
+      const items = out ? [] : by.get(d) || [];
+      if (out) { cell.append(el("span", "ac-num", String(num))); g.append(cell); continue; }
+      cell.dataset.day = d;
+      if (small) {
+        cell.type = "button";
+        cell.setAttribute("aria-label", `${fmtCH(d)}${d === today ? ", aujourd'hui" : ""} : ${items.length ? items.map((it) => describe(it, d)).join(" ; ") : "aucune entrée"}`);
+        cell.append(el("span", "ac-num", head));
+        const pills = el("span", "ac-pills");
+        items.forEach((it) => pills.append(el("span", "ac-ev ac-k-" + it.kind, letterOf(it))));
+        cell.append(pills);
+        cell.addEventListener("click", () => { showDay(d, items); renderGridMarks(); });
+        if (state.sel === d) shown = [d, items];
+      } else {
+        const num2 = button(head, "ac-num", () => prefill(d));
+        num2.setAttribute("aria-label", `Ajouter une entrée le ${fmtCH(d)}`);
+        cell.append(num2);
+        for (const it of items) {
+          const txt = `${letterOf(it)} ${it.label}${it.c && it.c.to_confirm ? " (à confirmer)" : ""}`;
+          const ev = it.c ? button(txt, "ac-ev ac-k-" + it.kind + (state.editing === it.c.id ? " ac-editing" : ""), () => startEdit(it.c)) : el("span", "ac-ev ac-k-calc", txt);
+          ev.title = describe(it, d);
+          if (it.c) ev.setAttribute("aria-label", describe(it, d));
+          cell.append(ev);
+        }
+        cell.addEventListener("click", (e) => { if (e.target === cell) prefill(d); });
+      }
+      g.append(cell);
+    }
+    $("ac-cal").replaceChildren(g);
+    const t = state.view === "week" ? `Semaine du ${fmtCH(from)} au ${fmtCH(to)}` : state.view === "month" ? monthName(from, { month: "long", year: "numeric" }) : `Du ${fmtCH(from)} au ${fmtCH(to)}`;
+    $("ac-ctitle").textContent = t;
+    if (shown) showDay(shown[0], shown[1]); else $("ac-day").hidden = true;
+  }
+  const renderGridMarks = () => $("ac-cal").querySelectorAll(".ac-cell[data-day]").forEach((c) => c.classList.toggle("ac-sel", c.dataset.day === state.sel));
+  function shift(dir) {
+    state.sel = null;
+    const a = state.anchor, w = state.view === "week" ? 7 : state.view === "window" && state.winLen < 91 ? 7 : 0;
+    state.anchor = w ? addDays(a, dir * w) : addMonths(state.view === "month" ? a.slice(0, 8) + "01" : a, dir);
+    renderList();
+  }
+  function setView(v) {
+    if (!VIEWS.includes(v)) v = "list";
+    state.view = v; state.sel = null;
+    if (!state.anchor) state.anchor = todayIso();
+    if (v === "window") state.anchor = monday(state.anchor);
+    try { localStorage.setItem("onconic-ac-view", v); } catch (x) { /* stockage indisponible */ }
+    renderList();
+  }
+  function renderList() {
+    const cal = state.view !== "list";
+    document.querySelectorAll("#ac-views button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
+    $("ac-year-group").hidden = cal;
+    $("ac-list-title").hidden = cal; $("ac-list").hidden = cal;
+    $("ac-nav").hidden = !cal; $("ac-cal").hidden = !cal;
+    $("ac-winlen-wrap").hidden = state.view !== "window";
+    if (cal) { $("ac-list").replaceChildren(); drawCal(); } else { $("ac-day").hidden = true; drawList(); }
   }
 
   // ----- Chargement -----
@@ -233,6 +355,15 @@
     $("ac-year").addEventListener("change", () => { const y = Number($("ac-year").value); if (y >= 2000 && y <= 2100) setYear(y); else $("ac-year").value = state.year; });
     $("ac-filter-kind").addEventListener("change", renderList);
     $("ac-q").addEventListener("input", renderList);
+    let v = "list";
+    try { v = localStorage.getItem("onconic-ac-view"); } catch (x) { /* stockage indisponible */ }
+    document.querySelectorAll("#ac-views button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+    $("ac-cprev").addEventListener("click", () => shift(-1));
+    $("ac-cnext").addEventListener("click", () => shift(1));
+    $("ac-ctoday").addEventListener("click", () => { state.sel = null; state.anchor = state.view === "window" ? monday(todayIso()) : todayIso(); renderList(); });
+    $("ac-winlen").addEventListener("change", () => { state.winLen = Number($("ac-winlen").value); state.sel = null; renderList(); });
+    mobile.addEventListener("change", () => { if (state.view !== "list") renderList(); });
+    setView(VIEWS.includes(v) ? v : "list");
     help();
     return reload();
   }
