@@ -163,11 +163,11 @@
   // Espace connecté : redirige si pas de session, affiche les espaces selon le rôle
   const app = document.getElementById("hive-app");
   if (app) {
-    // Alvéoles imbriquées en ruche : rangées de n puis n-1 alvéoles visibles, centrées (grille de demi-colonnes, voir .hex-comb)
+    // Alvéoles imbriquées en ruche : rangées de n puis n-1 alvéoles visibles, rangée partielle au plus près du centre en gardant la parité (grille de demi-colonnes, voir .hex-comb)
     const combLayout = (row) => {
       const w = parseFloat(getComputedStyle(row).getPropertyValue("--w"));
       if (!row.clientWidth || !w) return; // groupe masqué : recalculé à son affichage
-      const n = Math.max(2, Math.floor(row.clientWidth / w));
+      const n = Math.max(2, Math.floor(row.clientWidth / w)); // min 2 (n-1 >= 1) ; --w réduit sous 340 px
       row.style.gridTemplateColumns = `repeat(${2 * n}, calc(var(--w) / 2))`;
       let r = 0, i = 0;
       const tiles = [...row.querySelectorAll(".hex")].filter((el) => !el.hidden);
@@ -175,7 +175,7 @@
         const cap = r % 2 ? n - 1 : n, k = Math.min(cap, tiles.length - i);
         for (let j = 0; j < k; j++) {
           tiles[i + j].style.gridRow = r + 1;
-          tiles[i + j].style.gridColumn = `${1 + n - k + 2 * j} / span 2`;
+          tiles[i + j].style.gridColumn = `${1 + (r % 2) + 2 * Math.floor((cap - k) / 2) + 2 * j} / span 2`;
         }
         i += k; r++;
       }
