@@ -20,3 +20,9 @@
 - Entrées : constante `TOOLS` du script, recopiée des alvéoles de `fr/app/index.html`. Droits calculés comme la ruche (`current_role_name`, `my_tools`, repli sur les rôles) ; les outils non autorisés sont absents, pas grisés ; rôle `member` ou lecture en échec : pas de menu. La base reste la référence.
 - Garde-fou : `tests/absences/tools-menu-ui.mjs` lit la ruche et vérifie adresses, clés d'outil, rôles et drapeaux.
 - Limite : deux listes à tenir en phase (ruche et `TOOLS`) ; toute nouvelle alvéole s'ajoute aux deux.
+
+## Dialogues de confirmation (04.12.2026)
+- `assets/js/dialog.js` et `assets/css/dialog.css` : `OnconicDialog.confirm(message, { title, confirmLabel, cancelLabel, danger })` (promesse de booléen) et `OnconicDialog.alert(message, { title })`. Élément `<dialog>` natif en modal, un seul à la fois (file d'attente), message en texte brut, Échap et clic sur le fond annulent, focus initial sur Annuler si `danger`.
+- Usage : `if (!(await OnconicDialog.confirm(msg, { confirmLabel: "Supprimer", danger: true }))) return;` dans un gestionnaire `async`. Erreurs serveur : `OnconicDialog.alert(error.message, { title: "Action impossible" })`. Toute page qui charge un script de l'application charge `dialog.js` (et `dialog.css`) avant lui.
+- Garde-fou : `tests/absences/no-native-dialogs.test.mjs` échoue si `assets/js/` contient un `confirm(`, `alert(` ou `prompt(` natif, ou si une page charge un script converti sans `dialog.js` avant. Composant testé par `tests/absences/dialog-ui.mjs` (Playwright).
+- Repli : sans `HTMLDialogElement` (Safari avant 15.4), `dialog.js` appelle `window.confirm` / `window.alert`, seul endroit du dépôt où ils subsistent.
