@@ -4,3 +4,24 @@
 .an a:hover { color: var(--navy-700); border-bottom-color: var(--navy-200); }
 .an .an-back { padding-left: 0; margin-right: var(--space-2); }
 .an a[aria-current="page"] { color: var(--navy-800); font-weight: 700; border-bottom-color: var(--amber-500); }
+/* Téléphone : tout tient sur 390 px ; en dessous, la barre défile avec un dégradé de bord qui indique la suite */
+@media (max-width: 480px) {
+  .an { gap: 0;
+    background:
+      linear-gradient(to right, var(--white) 30%, transparent) 0 0 / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--white) 30%, transparent) 100% 0 / 24px 100% no-repeat local,
+      linear-gradient(to right, rgba(0, 27, 77, .2), transparent) 0 0 / 12px 100% no-repeat scroll,
+      linear-gradient(to left, rgba(0, 27, 77, .2), transparent) 100% 0 / 12px 100% no-repeat scroll; }
+  .an a { padding: 0 4px; font-size: .8rem; }
+  .an .an-back { margin-right: 0; }
+}
+
+/* Textes d'aide repliables */
+.help { margin: 0 0 var(--space-3); border-bottom: 1px dashed var(--navy-100); }
+.help > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 500; font-size: .9rem; color: var(--navy-800); }
+.help > summary::marker { color: var(--amber-700); }
+.help > p { margin-top: 0; }
+
+/* Champ « Rechercher un médecin » (Diffusion) : style des champs du site, pleine largeur */
+.ab-for.df-search { max-width: none; }
+.df-search input { font: inherit; font-weight: 400; min-height: 44px; padding: 8px 12px; border: 1px solid var(--navy-200); border-radius: 0; background: var(--white); color: var(--ink-900); min-width: 0; width: 100%; box-sizing: border-box; }

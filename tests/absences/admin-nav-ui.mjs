@@ -63,20 +63,20 @@ try {
   const PAGES = [['/admin/membres.html', 'Membres et accès'], ['/admin/circuit-absences.html', 'Validation des absences'], ['/admin/diffusion-absences.html', 'Diffusion et agendas'], ['/admin/calendrier.html', 'Calendrier']];
   for (const [path, label] of PAGES) {
     const p = await open('admin', path);
-    assert.deepEqual(await p.locator('#admin-nav a').allInnerTexts(), ['← The Hive', 'Membres et accès', 'Validation des absences', 'Diffusion et agendas', 'Calendrier']);
-    assert.deepEqual(await p.locator('#admin-nav a[aria-current="page"]').allInnerTexts(), [label]);
+    assert.deepEqual(await p.locator('#admin-nav a').allInnerTexts(), ['← The Hive', 'Membres', 'Validation', 'Diffusion', 'Calendrier']);
+    assert.deepEqual(await p.locator('#admin-nav a[aria-current="page"]').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label'))), [label]);
     assert.equal(await p.locator('.hive-back:visible').count(), 0, path + ' : plus de bouton de retour ni de rangée de boutons croisés');
     await p.context().close();
   }
   ok('barre présente sur les 4 pages, bon onglet courant');
 
-  // Téléphone : défilement horizontal dans la barre, cibles de 44 px, page sans défilement horizontal
+  // Téléphone : barre sans troncature, cibles de 44 px, page sans défilement horizontal
   let p = await open('admin', '/admin/circuit-absences.html', { width: 390, height: 844 });
-  assert.ok(await p.locator('#admin-nav').evaluate((e) => e.scrollWidth > e.clientWidth), 'barre défilante');
+  assert.ok(await p.locator('#admin-nav').evaluate((e) => e.scrollWidth <= e.clientWidth), 'barre entièrement visible');
   assert.ok((await p.locator('#admin-nav a').first().evaluate((e) => e.getBoundingClientRect().height)) >= 44);
   assert.ok((await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 1, 'pas de défilement horizontal de la page');
   await p.context().close();
-  ok('390 px : barre défilante, cibles de 44 px');
+  ok('390 px : barre entièrement visible, cibles de 44 px');
 
   // Médecin cadre : lecture seule, ni barre, ni « Qui valide », ni suivi ; lien « ← Absences » ; aucun appel d'administration
   p = await open('cadre', '/admin/circuit-absences.html');
