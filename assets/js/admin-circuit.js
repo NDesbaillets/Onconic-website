@@ -1,9 +1,9 @@
 // Circuits de validation des absences : constructeur visuel (colonnes d'étapes simultanées), circuits alternatifs, simulateur et journal.
 // Modification réservée à l'administration et à la direction (contrôlé aussi en base) ; les médecins cadres consultent le circuit en lecture seule
-// (les fonctions d'écriture refusent leurs appels). Les validateurs restent désignés par clinique dans /admin/absences.html ; cette page règle les étapes, leur ordre et leurs conditions.
+// (les fonctions d'écriture refusent leurs appels). Les validateurs se désignent par clinique dans la section « Qui valide » de la même page (admin-absences.js) ; le circuit règle les étapes, leur ordre et leurs conditions.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
-  const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+  const sb = window.supabase && cfg.supabaseUrl ? (window.__onconicSb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey)) : null; // partagé avec admin-absences.js (chargé après, même page)
   const $ = (id) => document.getElementById(id);
   const CV = window.CircuitView;
   const ROLES = { clinician: "médecin assistant", cdc: "CDC", cadre: "médecin cadre", direction: "direction", admin: "admin", assistant: "assistante", nurse: "infirmier·ère", pharmacist: "pharmacien·ne" };
@@ -466,7 +466,7 @@
         changed();
       }));
     }
-    if (s.kind === "clinique") kids.push(el("p", "cc-hint", "Les validateurs sont désignés par clinique dans « Absences : valideurs »."));
+    if (s.kind === "clinique") kids.push(el("p", "cc-hint", "Les validateurs sont désignés par clinique dans la section « Qui valide » de cette page."));
 
     if (state.ro) {
       // lecture seule : aucun déplacement ni suppression, tous les champs verrouillés (sauf le filtre de recherche)
@@ -644,7 +644,8 @@
     log(data.log || []);
   }
   async function refreshOverview() {
-    const { data: o } = await sb.rpc("absence_circuit_overview");
+    let o;
+    try { ({ data: o } = await sb.rpc("absence_circuit_overview")); } catch (e) { return say("cc-ed-msg", "Actualisation impossible : " + e.message, "error"); }
     if (o) { state.overview = o; state.circuits = o.circuits || state.circuits; if (!state.circuits.some((c) => c.id === state.sel)) state.sel = (current() || {}).id; warnings(o); table(o); renderTabs(); }
     await loadWho();
   }
@@ -793,6 +794,8 @@
   // Médecin cadre : lecture seule. Les boutons d'écriture disparaissent ; la base refuse de toute façon les appels d'écriture.
   function readOnly() {
     $("cc-tool").classList.add("cc-ro");
+    $("admin-nav").hidden = true;
+    $("cc-back").hidden = false;
     $("cc-ro-note").hidden = false;
     for (const id of ["cc-tools", "cc-box", "cc-bar", "cc-as-actions", "cc-palette"]) $(id).hidden = true;
     $("cc-hint-flow").textContent = "Les étapes d'une même colonne sont simultanées ; les colonnes se suivent de gauche à droite. Cliquez une étape pour voir ses réglages.";
@@ -821,6 +824,7 @@
     $("cc-tool").hidden = false;
     warnings(o); table(o); form(o);
     if (state.ro) readOnly();
+    document.addEventListener("aa-changed", refreshOverview);
     $("cc-save").addEventListener("click", save);
     $("cc-cancel").addEventListener("click", cancel);
     $("cc-new").addEventListener("click", () => openBox("create"));

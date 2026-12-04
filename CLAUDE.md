@@ -45,7 +45,7 @@ Nicolas Desbaillets, médecin oncologue (chef de clinique, CHUV Lausanne). Porte
 | **Congrès**, **Notifications congrès**, **Congrès plus** | En ligne ; veille mensuelle ; SQL et fonctions des deux extensions à déployer avant fusion |
 | **Oncoodle** | En production (`202611130002`, `notify-oncoodle`) |
 | **Planning administratif** | En production (17.11.2026) ; import du tableur réel à faire |
-| **Administration** | `/admin/membres.html`, `/admin/review.html` : rôles, outils, fonctions d'assistante, invitations |
+| **Administration** | Barre commune (`admin-nav.js`) : `/admin/membres.html` (rôles, outils, fonctions d'assistante), `/admin/circuit-absences.html` (« Validation des absences » : qui valide + circuit), diffusion, calendrier ; `/admin/review.html` : invitations ; `/admin/absences.html` redirige |
 | **Annuaires**, **Formation**, **CTCAE v5/v6** | Outils en place ; contenu neuro-oncologie et traduction CTCAE à relire |
 | **PWA** | Branche en relecture |
 | **Infrastructure** | Suite : migration de sécurité, audit avant l'annonce, nLPD |

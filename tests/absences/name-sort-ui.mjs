@@ -79,7 +79,7 @@ const AA_MOCK = `
 const cadres = [{ id: 'c1', name: 'Alice Zed', role: 'cadre' }, { id: 'c2', name: 'Bob Blanc', role: 'cadre' }, { id: 'c3', name: 'Zoé Abel', role: 'cadre' }];
 window.supabase = { createClient: () => ({
   auth: { getSession: async () => ({ data: { session: { user: { id: 'me' } } } }), signOut: async () => ({ error: null }) },
-  rpc: async (name) => ({ data: name === 'current_role_name' ? 'admin' : name === 'admin_absence_config' ? { clinics: [{ clinic: 'Thoracique', max_absent: 2, members: 3, validators: [] }], cadres, cadres_sans_validation: 0 } : [], error: null }),
+  rpc: async (name) => ({ data: name === 'current_role_name' ? 'admin' : name === 'absence_circuit_overview' ? { circuits: [{ id: 1, name: 'Circuit général', is_default: true, pos: 0, assignments: [], active_steps: 0, members: 0 }], clinics: [], members: [], steps: [], warnings: [], direction: [], admins: [] } : name === 'absence_circuit_get' ? { circuit: { id: 1, name: 'Circuit général', is_default: true }, steps: [], assignments: [], log: [] } : name === 'admin_absence_config' ? { clinics: [{ clinic: 'Thoracique', max_absent: 2, members: 3, validators: [] }], cadres, cadres_sans_validation: 0 } : [], error: null }),
   from: () => { const q = { select: () => q, eq: () => q, order: () => q, limit: () => q, then: (r) => Promise.resolve({ data: [], error: null }).then(r) }; return q; } }) };`;
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
@@ -178,7 +178,7 @@ try {
 
   // ===== Absences, administration : validateurs =====
   const actx = await newCtx(AA_MOCK);
-  const a = await openPage(actx, '/admin/absences.html', '#aa-tool');
+  const a = await openPage(actx, '/admin/circuit-absences.html', '#aa-tool');
   const cad = () => a.locator('.aa-cadres label span').allTextContents();
   assert.deepEqual(await cad(), ['Zoé Abel', 'Bob Blanc', 'Alice Zed']);
   await a.locator('#aa-sort-slot select').selectOption('first');
