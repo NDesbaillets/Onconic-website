@@ -1,0 +1,23 @@
+/* Menu « Mes outils » de l'en-tête (assets/js/tools-menu.js) */
+.tm { position: relative; }
+.tm-btn { font: inherit; min-height: 44px; padding: 0 var(--space-2); background: none; border: 0; border-radius: 0; color: var(--ink-600); cursor: pointer; }
+.tm-btn:hover, .tm-btn[aria-expanded="true"] { color: var(--navy-800); }
+.tm-btn:focus-visible, .tm-panel a:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
+.tm-panel[hidden] { display: none; }
+.tm-panel { position: absolute; top: 100%; left: 0; z-index: 30; width: max-content; min-width: 240px; max-width: min(320px, calc(100vw - 32px));
+  max-height: min(70vh, 560px); overflow-y: auto; padding: var(--space-2) 0; background: var(--paper); border: 1px solid var(--navy-100); border-bottom: 3px solid var(--amber-500); box-shadow: 0 6px 18px rgba(0, 18, 58, .15); }
+.tm-group { margin: var(--space-2) 0 0; padding: 0 var(--space-3); max-width: none; font-size: .75rem; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--amber-700); }
+.tm-list { list-style: none; margin: 0; padding: 0; }
+.tm-panel a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--space-3); color: var(--ink-900); text-decoration: none; }
+.tm-panel a:hover { background: var(--mist); color: var(--navy-800); }
+.tm-panel a[aria-current="page"] { color: var(--navy-800); font-weight: 700; box-shadow: inset 3px 0 0 var(--amber-500); }
+.tm-all { margin-top: var(--space-2); border-top: 1px solid var(--navy-100); font-weight: 500; }
+/* Téléphone : accordéon dans le menu hamburger (même seuil que .nav-toggle) */
+@media (max-width: 760px) {
+  .tm { width: 100%; }
+  .tm-btn { display: flex; align-items: center; width: 100%; padding: 0; text-align: left; }
+  .tm-panel { position: static; width: auto; min-width: 0; max-width: none; max-height: none; overflow: visible; border: 0; box-shadow: none; background: none; padding: 0 0 var(--space-2) var(--space-3); }
+  .tm-group, .tm-panel a { padding-left: 0; }
+}
+/* onconic.css masque tout lien vers la ruche du .nav quand le bouton « The Hive » est dans l'en-tête ; celui du menu reste affiché */
+.has-hive-home .nav .tm-panel a.tm-all { display: flex; }
