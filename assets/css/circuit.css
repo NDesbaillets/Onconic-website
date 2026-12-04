@@ -166,9 +166,9 @@
   .cc-scrim[hidden] { display: none; }
   .cc-panel { top: auto; left: 0; width: auto; max-height: 82vh; border-left: 0; border-top: 1px solid var(--navy-100); border-radius: 12px 12px 0 0; box-shadow: 0 -4px 16px rgba(0, 27, 77, .15); }
 }
-@media (max-width: 700px) {
-  .cc input[type="text"], .cc input[type="number"], .cc input[type="search"], .cc input[type="date"], .cc select, .cc-b, .cc-tab { height: 40px; min-height: 40px; }
-  .cc-ib { width: 40px; height: 40px; }
+@media (max-width: 700px), (pointer: coarse) {
+  .cc input[type="text"], .cc input[type="number"], .cc input[type="search"], .cc input[type="date"], .cc select, .cc-b, .cc-tab { height: 44px; min-height: 44px; }
+  .cc-ib { width: 44px; height: 44px; }
   .cc .hive-back { min-height: 44px; }
   .cc-check { min-height: 40px; }
   .cc-fold > summary { min-height: 40px; }

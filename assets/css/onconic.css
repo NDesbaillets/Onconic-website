@@ -1490,3 +1490,10 @@ details:not(.ug-card) > summary { padding-block: 10px; }
 .ab-dir-sort .sort-control, #df-sort-slot .sort-control, .an-sort .sort-control { max-width: 360px; margin-bottom: var(--space-3); }
 .an-sort:empty, #df-sort-slot:empty { display: none; }
 .sort-control select { font: inherit; font-weight: 400; min-height: 40px; padding: 6px 12px; border: 1px solid var(--navy-200); border-radius: 0; background: var(--white); color: var(--ink-900); }
+
+/* Écran tactile : cibles de 44 px (flèches du planning des absences, filtres CTCAE) */
+@media (pointer: coarse), (max-width: 900px) {
+  .ab-month #ab-prev, .ab-month #ab-next { min-width: 44px; }
+  .ct-ctl .ct-seg .ug-chip { min-height: 44px; }
+  .ct-soc select { min-height: 44px; }
+}
