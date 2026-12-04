@@ -134,7 +134,7 @@ button.pl-who:hover { text-decoration: underline; }
 /* Écran tactile : cibles de 44 px */
 @media (pointer: coarse), (max-width: 900px) {
   .pl { --pl-h: 44px; }
-  .pl .btn, .pl-actions .btn { height: 44px; }
+  .pl .btn, .pl-actions .btn, .pl-dlg .btn, .pl-dlg .pl-tab .btn { height: 44px; }
   .pl-seg { height: calc(var(--pl-h) + 2px); }
 }
 @media (max-width: 720px) {

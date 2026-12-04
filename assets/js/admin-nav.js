@@ -11,6 +11,7 @@
     if (location.pathname === href) a.setAttribute("aria-current", "page");
     nav.append(a);
   }
-  // Si la barre déborde (très petit écran), l'onglet courant reste visible.
-  nav.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  // Si la barre déborde (très petit écran), l'onglet courant est centré sans faire défiler la page.
+  const cur = nav.querySelector('[aria-current="page"]');
+  if (cur) nav.scrollLeft += cur.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - cur.offsetWidth) / 2;
 })();

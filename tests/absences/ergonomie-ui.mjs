@@ -88,6 +88,23 @@ try {
     }
     ok(`${vp.width} px : cibles d'au moins ${min} px`);
   }
+  // Tablette tactile large : circuit horizontal conservé, cibles de 44 px
+  for (const width of [820, 1024]) {
+    const p = await open('/admin/circuit-absences.html', { width, height: 900 }, true);
+    await reveal(p);
+    assert.equal(await p.locator('.cc-builder').evaluate((e) => getComputedStyle(e).flexDirection), 'row', `${width} px tactile : circuit horizontal`);
+    for (const sel of ['.cc-ib', '.cc-b', '#cc-member']) for (const x of await h(p, sel)) if (x.h > 0) assert.ok(x.h >= 43.5, `${width} px tactile ${sel} : ${x.h} px`);
+    await p.context().close();
+  }
+  ok('820 et 1024 px tactile : circuit horizontal, cibles de 44 px');
+  // Ancre #valideurs : la barre ne fait pas défiler la page
+  for (const width of [390, 360]) {
+    const p = await open('/admin/circuit-absences.html#valideurs', { width, height: 800 }, true);
+    const r = await p.evaluate(() => ({ y: window.scrollY, top: document.getElementById('valideurs').getBoundingClientRect().top }));
+    assert.ok(r.y > 0 && Math.abs(r.top) <= 2, `${width} px : l'ancre reste au sommet, la barre ne remonte pas la page (${JSON.stringify(r)})`);
+    await p.context().close();
+  }
+  ok('ancre #valideurs : scrollY non remonté par la barre');
   // Barre d'onglets : tout est visible, sans troncature, à 390 et 360 px
   for (const width of [390, 360]) {
     const p = await open('/admin/calendrier.html', { width, height: 800 }, true);
