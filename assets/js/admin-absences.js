@@ -3,7 +3,7 @@
 // Chaque changement émet « aa-changed » : admin-circuit.js relit le circuit.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
-  const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+  const sb = window.__onconicSb || (window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null); // client de admin-circuit.js (chargé avant), sinon repli
   const $ = (id) => document.getElementById(id);
   const state = { clinics: [], cadres: [], off: [] };
 
@@ -43,8 +43,9 @@
     if (!data) throw new Error("réponse vide");
     state.clinics = data.clinics || [];
     state.cadres = data.cadres || [];
-    // Cadres pas encore validateurs (lecture seule de admin_members) ; en cas d'échec, la liste reste simplement vide
+    // Cadres pas encore validateurs (lecture seule de admin_members) ; en cas d'échec, avertissement et liste vide
     const m = await sb.rpc("admin_members");
+    state.offFailed = !!m.error;
     state.off = m.error ? [] : (m.data || []).filter((r) => r.role === "cadre" && !r.absence_validator)
       .map((r) => ({ id: r.id, name: r.full_name || [r.first_name, r.last_name].filter(Boolean).join(" ") || r.email }));
   }
@@ -81,7 +82,8 @@
     const fs = el("fieldset", "aa-cadres");
     fs.append(el("legend", null, "Cadres qui valident les absences de cette clinique"));
     const chosen = new Set(c.validators || []);
-    if (!state.cadres.length) {
+    if (!state.cadres.length && state.offFailed) fs.append(el("p", "muted", "Liste des cadres non vérifiable pour le moment."));
+    else if (!state.cadres.length) {
       const p = el("p", "muted", state.off.length
         ? "Aucun médecin cadre n'est encore validateur des absences. "
         : "Aucun membre n'a encore le rôle Médecin cadre. Attribuez-le dans ");
@@ -142,6 +144,8 @@
     $("aa-notif-box").hidden = false;
     if (window.OnconicSort && $("aa-sort-slot")) $("aa-sort-slot").replaceChildren(window.OnconicSort.control("admin-validateurs", { modes: SORT_MODES, onChange: draw }));
     draw();
+    if (!state.clinics.length) $("aa-list").append(el("p", "form-msg error", "Aucune clinique n'est configurée : la configuration des absences est vide."));
+    if (state.offFailed) say("Liste des autres cadres indisponible");
     if (location.hash === "#valideurs") $("valideurs").scrollIntoView();
     await notifications();
   })();

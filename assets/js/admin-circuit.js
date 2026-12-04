@@ -3,7 +3,7 @@
 // (les fonctions d'écriture refusent leurs appels). Les validateurs se désignent par clinique dans la section « Qui valide » de la même page (admin-absences.js) ; le circuit règle les étapes, leur ordre et leurs conditions.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
-  const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+  const sb = window.supabase && cfg.supabaseUrl ? (window.__onconicSb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey)) : null; // partagé avec admin-absences.js (chargé après, même page)
   const $ = (id) => document.getElementById(id);
   const CV = window.CircuitView;
   const ROLES = { clinician: "médecin assistant", cdc: "CDC", cadre: "médecin cadre", direction: "direction", admin: "admin", assistant: "assistante", nurse: "infirmier·ère", pharmacist: "pharmacien·ne" };
@@ -644,7 +644,8 @@
     log(data.log || []);
   }
   async function refreshOverview() {
-    const { data: o } = await sb.rpc("absence_circuit_overview");
+    let o;
+    try { ({ data: o } = await sb.rpc("absence_circuit_overview")); } catch (e) { return say("cc-ed-msg", "Actualisation impossible : " + e.message, "error"); }
     if (o) { state.overview = o; state.circuits = o.circuits || state.circuits; if (!state.circuits.some((c) => c.id === state.sel)) state.sel = (current() || {}).id; warnings(o); table(o); renderTabs(); }
     await loadWho();
   }
