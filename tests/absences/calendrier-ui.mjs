@@ -124,7 +124,7 @@ try {
 
   // ===== Liste, fériés calculés, filtres, année =====
   p = await open(ADMIN_MOCK('direction'), '/admin/calendrier.html', '#ac-tool');
-  await p.locator('#ac-list .ac-item').first().waitFor();
+  await p.click('#ac-views button[data-view="list"]'); await p.locator('#ac-list .ac-item').first().waitFor();
   assert.equal(await p.inputValue('#ac-year'), '2026');
   assert.deepEqual(await labels(p), ['Pont fictif', 'Retraite fictive', 'Séminaire fictif', 'Vacances scolaires VD : Noël'], 'entrées de 2026 triées par date');
   assert.equal(await p.locator('#ac-list .ac-calc').count(), 9, 'neuf fériés vaudois calculés');
