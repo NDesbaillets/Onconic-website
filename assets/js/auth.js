@@ -35,15 +35,8 @@
   const ready = cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase;
   const sb = ready ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
 
-  // Langue préférée du membre (profiles.lang) : français sauf choix exprès de l'anglais
-  async function homeFor(userId) {
-    let l = "fr";
-    try {
-      const { data } = await sb.from("profiles").select("lang").eq("id", userId).single();
-      if (data && data.lang === "en") l = "en";
-    } catch (e) { /* français par défaut */ }
-    return (l === "fr" ? "/fr" : "") + "/app/";
-  }
+  // L'espace membre n'existe qu'en français (depuis le 04.12.2026)
+  async function homeFor() { return "/fr/app/"; }
 
   function msg(el, text, kind) {
     if (!el) return;
@@ -125,7 +118,7 @@
       const { error } = await sb.auth.updateUser({ password: pw });
       if (error) return msg(out, T.error, "error");
       msg(out, T.pwUpdated, "ok");
-      setTimeout(() => (location.href = base + "/app/"), 1500);
+      setTimeout(() => (location.href = "/fr/app/"), 1500);
     });
   }
 

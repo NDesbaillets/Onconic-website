@@ -1,157 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co; img-src 'self' data:; style-src 'self'; base-uri 'self'; form-action 'self'">
-  <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>My account · Onconic</title>
-  <meta name="description" content="My account · Onconic">
+  <title>Mon compte · Onconic</title>
   <meta name="robots" content="noindex">
-  <link rel="alternate" hreflang="fr" href="https://onconic.ch/fr/app/compte.html">
-  <link rel="icon" href="/assets/img/mark-on-light.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
-  <link rel="manifest" href="/site.webmanifest">
-  <meta name="theme-color" content="#001B4D">
-  <meta name="apple-mobile-web-app-title" content="Onconic">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="/assets/css/onconic.css?v=20261204g">
-  <link rel="stylesheet" href="/assets/css/notify-prefs.css?v=20261114a">
-  <script src="/assets/js/site.js?v=20261110b" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
-  <script src="/assets/js/config.js?v=20261028"></script>
-  <script src="/assets/js/account.js?v=20261112nurse" defer></script>
-  <script src="/assets/js/notify-prefs.js?v=20261123a" defer></script>
+  <link rel="canonical" href="https://onconic.ch/fr/app/compte.html">
+  <meta http-equiv="refresh" content="0; url=/fr/app/compte.html">
+  <script src="/assets/js/to-fr.js" data-to="/fr/app/compte.html"></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="container">
-      <a class="brand" href="/"><img class="mark" src="/assets/img/mark-on-light.svg" alt="" width="40" height="35"><img class="wordmark" src="/assets/img/wordmark-on-light.svg" alt="Onconic" width="116" height="16"></a>
-      <button class="nav-toggle" aria-controls="nav" aria-expanded="false">Menu</button>
-      <nav class="nav" id="nav">
-        <a href="/app/">The Hive</a>
-        <a href="/app/account.html" aria-current="page">My account</a>
-        <a class="lang" href="/fr/app/compte.html" hreflang="fr" lang="fr">FR</a>
-        <button class="btn btn-outline" id="logout" type="button">Sign out</button>
-      </nav>
-    </div>
-  </header>
-
-  <main>
-    <section class="section" id="account" hidden>
-      <div class="container account">
-        <a class="hive-back" href="/app/">← The Hive</a>
-        <span class="eyebrow">My account</span>
-        <h1>Profile and security</h1>
-        <hr class="rule">
-
-        <div class="grid-2 account-grid">
-          <div class="card">
-            <h2>Personal details</h2>
-            <form class="form" id="profile-form" novalidate>
-              <label>First name<input name="first_name" autocomplete="given-name" maxlength="80"></label>
-              <label>Last name<input name="last_name" autocomplete="family-name" maxlength="80"></label>
-              <label>Username (optional)<input name="username" autocomplete="nickname" maxlength="30" pattern="[a-z0-9._-]{3,30}"></label>
-              <label>Phone (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="20"></label>
-              <label>Default language<select name="lang"><option value="fr">Français</option><option value="en">English</option></select></label>
-              <button class="btn" type="submit">Save</button>
-              <p class="form-msg" role="status" aria-live="polite"></p>
-            </form>
-            <dl class="ug-dl account-ro">
-              <dt>Role</dt><dd id="acc-role"></dd>
-              <dt>Institution</dt><dd id="acc-inst"></dd>
-            </dl>
-            <p class="muted account-note">Role and institution are assigned by the administrators.</p>
-          </div>
-
-          <div class="account-col">
-            <div class="card">
-              <h2>Email address</h2>
-              <p class="muted">Current address : <strong id="acc-email"></strong></p>
-              <form class="form" id="email-form">
-                <label>New address<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
-                <button class="btn" type="submit">Change address</button>
-                <p class="form-msg" id="email-msg" role="status" aria-live="polite"></p>
-              </form>
-            </div>
-
-            <div class="card">
-              <h2>Password</h2>
-              <form class="form" id="password-form">
-                <label>Current password<input name="current" type="password" autocomplete="current-password" required></label>
-                <label>New password (12 characters minimum)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
-                <label>Confirm<input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
-                <button class="btn" type="submit">Change password</button>
-                <p class="form-msg" role="status" aria-live="polite"></p>
-              </form>
-            </div>
-          </div>
-        </div>
-
-        <div class="card account-consent account-clinics" id="clinics" hidden>
-          <h2>My clinics</h2>
-          <p class="muted">The initial selection is saved immediately. Later changes require approval by an administrator or management. Your current clinics set the colleagues shown by default in the absences planning and the senior physicians who approve your requests. The administration can also change them and schedule a rotation.</p>
-          <form class="form" id="clinics-form" novalidate>
-            <fieldset class="account-clinic-list" id="clinics-list"><legend>Current clinics</legend></fieldset>
-            <button class="btn" type="submit">Save</button>
-            <p class="form-msg" id="clinics-msg" role="status" aria-live="polite"></p>
-          </form>
-          <div id="clinics-changes"></div>
-        </div>
-
-        <div class="card account-consent" id="absvis" hidden>
-          <h2>Visibility in the absences planning</h2>
-          <p class="muted">Colleagues from your clinics see each other in the absences planning. As a senior physician you can choose to stay out of it: your approvers and the management always see you, other users no longer do.</p>
-          <form class="form" id="absvis-form" novalidate>
-            <label class="cg-check"><input type="checkbox" name="visible"> Show me in my clinic's absences planning</label>
-            <p class="form-msg" id="absvis-msg" role="status" aria-live="polite"></p>
-          </form>
-        </div>
-
-        <div class="card account-consent" id="ruche">
-          <h2>The Hive at conferences</h2>
-          <form class="form" id="consent-form">
-            <label class="cg-check"><input type="checkbox" name="show_in_events"> Show my name to members attending the same events</label>
-            <label class="cg-check"><input type="checkbox" name="contactable"> Members may contact me by email or WhatsApp (phone above)</label>
-            <p class="muted account-note">Off by default. Without the first option, others only see “another member”. Contact details are shown only to members going to the same event list, never publicly.</p>
-            <p class="form-msg" id="consent-msg" role="status" aria-live="polite" data-saved="Saved."></p>
-          </form>
-        </div>
-
-        <div class="card account-consent" id="notifications">
-          <h2>Notifications</h2>
-          <form class="form" id="notify-form" novalidate>
-            <label class="cg-check"><input type="checkbox" name="notify_events"> Notify me when another member attends a conference I attend, and about absence requests (validators: new requests; requesters: decisions), and about Oncoodle polls (invitation, reminder, chosen date)</label>
-            <p class="muted account-note">Off by default, and set for each device. On iPhone, first add Onconic to your Home Screen. The other member’s name is shown only if they agreed to show it; otherwise you read “another Hive member”.</p>
-            <p class="form-msg" id="notify-msg" role="status" aria-live="polite"></p>
-          </form>
-          <div id="notify-prefs" hidden></div>
-        </div>
-
-        <div class="grid-2 account-grid">
-          <div class="card">
-            <h2>Sessions</h2>
-            <p class="muted">Signs this account out on every device (computer, phone, tablet).</p>
-            <button class="btn btn-outline" id="signout-all" type="button">Sign out everywhere</button>
-            <p class="form-msg" id="session-msg" role="status" aria-live="polite"></p>
-          </div>
-          <div class="card">
-            <h2>Your data</h2>
-            <p class="muted">To get a copy of your data or delete your account, write to <a href="mailto:contact@onconic.ch">contact@onconic.ch</a>. See the <a href="/privacy.html">privacy policy</a>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container">
-      <span>© 2026 Onconic · Lausanne, Switzerland</span>
-      <span class="motto">ONCOLOGY MADE ICONIC</span>
-      <span class="footer-links"><a href="/legal.html">Legal notice</a> · <a href="/privacy.html">Privacy</a> · <a href="mailto:contact@onconic.ch">contact@onconic.ch</a></span>
-    </div>
-  </footer>
+  <p><a href="/fr/app/compte.html">Ouvrir mon compte</a></p>
 </body>
 </html>

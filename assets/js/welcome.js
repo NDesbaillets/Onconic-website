@@ -97,7 +97,7 @@
         if (clinicError) { btn.disabled = false; return msg(out, clinicError.message || T.error, "error"); }
       }
       msg(out, T.done, "ok");
-      setTimeout(() => (location.href = base + "/app/"), 1200);
+      setTimeout(() => (location.href = "/fr/app/"), 1200);
     });
   })();
 })();
