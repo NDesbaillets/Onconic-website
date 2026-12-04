@@ -54,7 +54,7 @@ async function open(viewport = { width: 1280, height: 900 }, extra = '', pre = n
   await page.goto(BASE + '/admin/calendrier.html');
   await page.locator('#ac-tool').waitFor({ state: 'visible' });
   if (pre) await pre(page);
-  await page.locator('#ac-list .ac-item').first().waitFor();
+  await page.locator('#ac-cal .ac-grid').waitFor();
   return page;
 }
 const view = (p, v) => p.locator(`#ac-views button[data-view="${v}"]`).click();
@@ -66,8 +66,8 @@ let step = 0; const ok = (m) => console.log(`ok ${++step} - ${m}`);
 try {
   let p = await open();
   // ===== Bascule des vues et mémorisation =====
-  assert.equal(await p.locator('#ac-views button[aria-pressed="true"]').innerText(), 'Liste', 'Liste par défaut');
-  assert.equal(await p.locator('#ac-nav').isVisible(), false);
+  assert.equal(await p.locator('#ac-views button[aria-pressed="true"]').innerText(), 'Mois', 'Mois par défaut');
+  assert.equal(await p.locator('#ac-nav').isVisible(), true);
   for (const [v, lab] of [['month', 'Mois'], ['window', 'Glissante'], ['list', 'Liste']]) {
     await view(p, v);
     assert.equal(await p.locator('#ac-views button[aria-pressed="true"]').innerText(), lab);
@@ -82,13 +82,13 @@ try {
   await p.reload(); await p.locator('#ac-cal .ac-grid').waitFor();
   assert.equal(await p.getAttribute('#ac-views button[data-view="month"]', 'aria-pressed'), 'true', 'vue mémorisée');
   assert.equal(await p.evaluate(() => localStorage.getItem('onconic-ac-view')), 'month');
-  await p.evaluate(() => localStorage.setItem('onconic-ac-view', 'n-importe-quoi')); await p.reload(); await p.locator('#ac-list .ac-item').first().waitFor();
-  assert.equal(await p.getAttribute('#ac-views button[data-view="list"]', 'aria-pressed'), 'true', 'valeur invalide : retour à la liste');
-  // une valeur « week » mémorisée avant le retrait de la vue Semaine retombe sur la Liste
-  await p.evaluate(() => localStorage.setItem('onconic-ac-view', 'week')); await p.reload(); await p.locator('#ac-list .ac-item').first().waitFor();
-  assert.equal(await p.getAttribute('#ac-views button[data-view="list"]', 'aria-pressed'), 'true', 'week mémorisé : retour à la liste');
+  await p.evaluate(() => localStorage.setItem('onconic-ac-view', 'n-importe-quoi')); await p.reload(); await p.locator('#ac-cal .ac-grid').waitFor();
+  assert.equal(await p.getAttribute('#ac-views button[data-view="month"]', 'aria-pressed'), 'true', 'valeur invalide : retour au mois');
+  // une valeur « week » mémorisée avant le retrait de la vue Semaine retombe sur le Mois
+  await p.evaluate(() => localStorage.setItem('onconic-ac-view', 'week')); await p.reload(); await p.locator('#ac-cal .ac-grid').waitFor();
+  assert.equal(await p.getAttribute('#ac-views button[data-view="month"]', 'aria-pressed'), 'true', 'week mémorisé : retour au mois');
   assert.equal(await p.locator('#ac-views button[data-view="week"]').count(), 0, 'pas de bouton Semaine');
-  ok('3 vues, Liste par défaut, choix mémorisé et validé, « week » mémorisé ramené à la Liste');
+  ok('3 vues, Mois par défaut, choix mémorisé et validé, « week » mémorisé ramené au Mois');
 
   // ===== Mois =====
   await view(p, 'month');
@@ -199,7 +199,7 @@ try {
 
   // ===== Robustesse : stockage en exception, matchMedia ancien, pas d'état vide transitoire =====
   p = await open(undefined, `Storage.prototype.getItem = () => { throw new Error('stockage refusé'); };`);
-  assert.equal(await p.getAttribute('#ac-views button[data-view="list"]', 'aria-pressed'), 'true');
+  assert.equal(await p.getAttribute('#ac-views button[data-view="month"]', 'aria-pressed'), 'true');
   await view(p, 'month'); await p.locator('#ac-cal .ac-grid').waitFor();
   await p.context().close();
   p = await open({ width: 390, height: 800 }, `const mm = window.matchMedia.bind(window); window.matchMedia = (q) => { const r = mm(q); return { get matches() { return r.matches; }, addListener() { window.__legacyListener = true; } }; };`);

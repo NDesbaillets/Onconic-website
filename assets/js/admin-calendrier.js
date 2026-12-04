@@ -5,7 +5,7 @@
   const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
   const VD = window.OnconicHolidays;
   const $ = (id) => document.getElementById(id);
-  const state = { loaded: false, org: null, entries: [], year: new Date().getFullYear(), editing: null, pending: null, view: "list", anchor: null, winLen: 42, sel: null };
+  const state = { loaded: false, org: null, entries: [], year: new Date().getFullYear(), editing: null, pending: null, view: "month", anchor: null, winLen: 42, sel: null };
   const VIEWS = ["list", "month", "window"];
   const LET = { ferie: "F", presence_obligatoire: "P", evenement: "E", vacances_scolaires: "V", calc: "c" };
 
@@ -188,7 +188,7 @@
     renderList();
   }
   function setView(v) {
-    if (!VIEWS.includes(v)) v = "list";
+    if (!VIEWS.includes(v)) v = "month";
     state.view = v; state.sel = null;
     if (!state.anchor) state.anchor = todayIso();
     if (v === "window") state.anchor = monday(state.anchor);
@@ -369,7 +369,7 @@
     $("ac-year").addEventListener("change", () => { const y = Number($("ac-year").value); if (y >= 2000 && y <= 2100) setYear(y); else $("ac-year").value = state.year; });
     $("ac-filter-kind").addEventListener("change", renderList);
     $("ac-q").addEventListener("input", renderList);
-    let v = "list";
+    let v = "month";
     try { v = localStorage.getItem("onconic-ac-view"); } catch (x) { /* stockage indisponible */ }
     document.querySelectorAll("#ac-views button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
     $("ac-cprev").addEventListener("click", () => shift(-1));
@@ -378,7 +378,7 @@
     $("ac-winlen").addEventListener("change", () => { state.winLen = Number($("ac-winlen").value); state.sel = null; state.anchor = monday(state.anchor); renderList(); });
     const onMobile = () => { if (state.view !== "list") renderList(); };
     try { if (mobile.addEventListener) mobile.addEventListener("change", onMobile); else mobile.addListener(onMobile); } catch (x) { /* navigateur ancien */ }
-    setView(VIEWS.includes(v) ? v : "list");
+    setView(VIEWS.includes(v) ? v : "month");
     help();
     return reload();
   }
