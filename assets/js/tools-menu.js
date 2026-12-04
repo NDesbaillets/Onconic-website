@@ -5,7 +5,8 @@
   const nav = document.getElementById("nav");
   const anchor = nav && [...nav.querySelectorAll("a")].find((a) => /^\/(fr\/)?app\/$/.test(a.getAttribute("href") || ""));
   const cfg = window.ONCONIC_CONFIG || {};
-  const sb = window.__onconicSb || (window.supabase && cfg.supabaseUrl ? (window.__onconicSb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey)) : null);
+  // autoRefreshToken désactivé : le client de la page (même clé de stockage) gère le rafraîchissement, celui-ci ne fait que lire la session.
+  const sb = window.__onconicSb || (window.supabase && cfg.supabaseUrl ? (window.__onconicSb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { autoRefreshToken: false } })) : null);
   if (!anchor || !sb) return;
   // [libellé, href, clé d'outil, rôles, drapeau : "plus" | "private" | ""]
   const TOOLS = [
@@ -65,7 +66,7 @@
       for (const [label, href] of ok) {
         const a = el("a", "", label);
         a.href = href;
-        if (location.pathname === href) a.setAttribute("aria-current", "page");
+        if (location.pathname.replace(/\/$/, "").replace(/\.html$/, "") === href.replace(/\.html$/, "")) a.setAttribute("aria-current", "page");
         const li = el("li");
         li.append(a);
         ul.append(li);
@@ -82,7 +83,7 @@
     const set = (open, focusBtn) => {
       panel.hidden = !open;
       btn.setAttribute("aria-expanded", String(open));
-      if (!open && focusBtn) btn.focus();
+      if (!open && focusBtn && btn.offsetParent !== null) btn.focus(); // masqué si le hamburger s'est refermé
     };
     btn.addEventListener("click", () => set(panel.hidden));
     btn.addEventListener("keydown", (e) => {
@@ -91,6 +92,8 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) set(false, true); });
     document.addEventListener("click", (e) => { if (!panel.hidden && !wrap.contains(e.target)) set(false); });
     panel.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
+    const toggle = document.querySelector(".nav-toggle"); // hamburger refermé : le panneau ne reste pas ouvert
+    if (toggle) new MutationObserver(() => { if (toggle.getAttribute("aria-expanded") !== "true") set(false); }).observe(toggle, { attributes: true, attributeFilter: ["aria-expanded"] });
   }
   build().catch(() => {}); // sans menu en cas d'échec : l'en-tête reste utilisable
 })();

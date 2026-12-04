@@ -28,7 +28,7 @@ const mock = (role, tools, fail) => `
 const ok = (data) => ({ data, error: null });
 const chain = () => new Proxy(function () {}, { get: (_, k) => (k === 'then' ? (f) => f(ok([])) : chain()), apply: () => chain() });
 window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: 'me', email: 'a@example.com' } } } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({ error: null }) },
-  rpc: async (n) => n === 'current_role_name' ? ${fail ? "({ data: null, error: { message: 'x' } })" : `ok(${JSON.stringify(role)})`} : n === 'my_tools' ? ok(${JSON.stringify(tools)}) : ok(null), from: () => chain() }) };`;
+  rpc: async (n) => n === 'current_role_name' ? ${fail ? "({ data: null, error: { message: 'x' } })" : `ok(${JSON.stringify(role)})`} : n === 'my_tools' ? ${tools === null ? "({ data: null, error: { message: 'x' } })" : `ok(${JSON.stringify(tools)})`} : ok(null), from: () => chain() }) };`;
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const errors = [];
@@ -108,6 +108,35 @@ try {
   assert.equal(await p.locator('.tm-group').count(), 1, 'groupe vide non affiché');
   await p.context().close();
 
+  // repli quand my_tools échoue : rôles seuls, sans outils « plus » ni privés
+  const byRole = (r) => flat.filter(([, , , roles, flag]) => !flag && (roles === '' || roles.split(' ').includes(r))).map((e) => e[1]);
+  p = await open('/app/planning.html', 'admin', null);
+  h = await hrefs(p);
+  assert.deepEqual(h, flat.filter((e) => e[4] !== 'private').map((e) => e[1]), 'admin en repli : tout sauf privé');
+  await p.context().close();
+  p = await open('/app/planning.html', 'clinician', null);
+  assert.deepEqual(await hrefs(p), byRole('clinician'), 'médecin en repli : selon les rôles, sans plus ni privé');
+  await p.context().close();
+  p = await open('/app/planning.html', 'cdc', null);
+  assert.deepEqual(await hrefs(p), byRole('clinician'), 'cdc traité comme médecin');
+  await p.context().close();
+  p = await open('/app/planning.html', 'pharmacist', null);
+  h = await hrefs(p);
+  assert.deepEqual(h, flat.filter(([, , , roles, flag]) => !flag && (roles === '' || /clinician|assistant/.test(roles))).map((e) => e[1]), 'pharmacien : médecin + assistante cumulés');
+  assert.ok(!h.includes('/admin/membres.html') && !h.includes('/app/temporaires.html') && !h.includes('/app/lettres-medicales.html'));
+  await p.context().close();
+  p = await open('/app/planning.html', 'nurse', null);
+  assert.deepEqual(await hrefs(p), byRole('nurse'));
+  await p.context().close();
+  // nurse avec my_tools : exactement les alvéoles de la ruche marquées nurse (+ Mon compte)
+  const nurseKeys = flat.filter((e) => e[3].split(' ').includes('nurse')).map((e) => e[2]);
+  const nurseHrefs = [...tiles].filter(([, t]) => t.roles.has('nurse')).map(([href]) => href).sort();
+  assert.deepEqual(nurseHrefs.map((x) => x.replace(/^\/fr/, '')).sort(), flat.filter((e) => e[3].split(' ').includes('nurse')).map((e) => e[1]).sort(), 'nurse : ruche');
+  p = await open('/app/planning.html', 'nurse', nurseKeys);
+  assert.deepEqual((await hrefs(p)).filter((x) => x !== '/fr/app/compte.html').sort(), nurseHrefs.sort(), 'nurse : Durée, Key trials, Formation, annuaires, etc. seulement');
+  await p.context().close();
+  ok('repli sans my_tools, pharmacist, cdc, nurse');
+
   p = await open('/app/planning.html', 'member', []);
   assert.equal(await p.locator('.tm').count(), 0, 'member : pas de menu');
   await p.context().close();
@@ -162,6 +191,28 @@ try {
     await p.context().close();
   }
   ok('téléphone 390 et 360 px : accordéon, cibles 44 px, pas de débordement');
+
+  // 800 px : le panneau reste dans la fenêtre
+  p = await open('/app/absences.html', 'admin', ALL, 800);
+  await p.locator('.tm-btn').click();
+  const b8 = await p.locator('.tm-panel').boundingBox();
+  assert.ok(b8.x >= 0 && b8.x + b8.width <= 800, '800 px : pas de débordement horizontal');
+  await p.context().close();
+  ok('800 px : panneau dans la fenêtre');
+
+  // téléphone : Échap ferme tout sans perdre le focus ; refermer le hamburger referme le panneau
+  p = await open('/app/absences.html', 'admin', ALL, 390);
+  await p.locator('.nav-toggle').click(); await p.locator('.tm-btn').click();
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.nav-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(await p.locator('.tm-btn').getAttribute('aria-expanded'), 'false');
+  assert.equal(await p.evaluate(() => document.activeElement.className.includes('nav-toggle')), true, 'focus sur le hamburger visible');
+  await p.locator('.nav-toggle').click();
+  assert.equal(await p.locator('.tm-panel').isVisible(), false, 'panneau fermé à la réouverture');
+  await p.locator('.tm-btn').click(); await p.locator('.nav-toggle').click();
+  assert.equal(await p.locator('.tm-btn').getAttribute('aria-expanded'), 'false', 'hamburger refermé : panneau refermé');
+  await p.context().close();
+  ok('téléphone : Échap sans perte de focus, hamburger referme le panneau');
 
   // (6) autres pages, ruche sans menu
   for (const [path, role] of [['/app/planning.html', 'admin'], ['/admin/membres.html', 'admin'], ['/fr/app/compte.html', 'clinician'], ['/app/trials.html', 'clinician'], ['/admin/calendrier.html', 'admin']]) {
