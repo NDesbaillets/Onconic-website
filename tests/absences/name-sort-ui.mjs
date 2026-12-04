@@ -46,7 +46,7 @@ const rows = [mk('me', 'Admin', 'Fictif', 'admin'), mk('u1', 'Alice', 'Zed', 'cl
 window.supabase = { createClient: () => ({
   auth: { getSession: async () => ({ data: { session: { user: { id: 'me' } } } }), signOut: async () => ({ error: null }) },
   rpc: async (name) => ({ data: name === 'current_role_name' ? 'admin' : name === 'admin_members' ? structuredClone(rows) : (name === 'admin_blocs_list' ? { blocs: [] } : []), error: null }) }) };
-window.confirm = () => true;`;
+`;
 
 
 const OC_MOCK = `

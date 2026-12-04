@@ -489,8 +489,8 @@
     kids.push(pos);
 
     const del = el("button", "cc-b danger", "Supprimer l'étape"); del.type = "button";
-    del.addEventListener("click", () => {
-      if (!confirm("Supprimer l'étape « " + (s.label || "sans libellé") + " » du circuit ?")) return;
+    del.addEventListener("click", async () => {
+      if (!(await OnconicDialog.confirm("Supprimer l'étape « " + (s.label || "sans libellé") + " » du circuit ?", { confirmLabel: "Supprimer", danger: true }))) return;
       const [ci, si] = locate(s);
       if (ci >= 0) state.cols[ci].splice(si, 1);
       closePanel(); dirty();
@@ -505,7 +505,7 @@
     say("cc-ed-msg", "");
     let payload;
     try { payload = serialize(); } catch (e) { return say("cc-ed-msg", e.message, "error"); }
-    if (!confirm("Les demandes déjà envoyées gardent leur circuit ; les nouvelles suivront celui-ci.")) return;
+    if (!(await OnconicDialog.confirm("Les demandes déjà envoyées gardent leur circuit ; les nouvelles suivront celui-ci.", { confirmLabel: "Enregistrer" }))) return;
     $("cc-save").disabled = true;
     const { data, error } = await sb.rpc("absence_circuit_save", { p_steps: payload, p_circuit: state.sel });
     if (error) { dirty(); return say("cc-ed-msg", error.message, "error"); }
@@ -624,10 +624,10 @@
     filter.replaceChildren(...[["", "Tous les circuits"], ...state.circuits.map((x) => [String(x.id), x.name])].map(([v, t]) => { const o = el("option", null, t); o.value = v; return o; }));
     filter.value = [...filter.options].some((o) => o.value === keep) ? keep : "";
   }
-  function confirmLeave() { return (snapshot() === state.orig && assignSnapshot() === state.assignOrig) || confirm("Des modifications ne sont pas enregistrées. Les abandonner ?"); }
+  async function confirmLeave() { return (snapshot() === state.orig && assignSnapshot() === state.assignOrig) || OnconicDialog.confirm("Des modifications ne sont pas enregistrées. Les abandonner ?", { confirmLabel: "Abandonner", danger: true }); }
   async function selectCircuit(id) {
     if (id === state.sel) return;
-    if (!confirmLeave()) return;
+    if (!(await confirmLeave())) return;
     state.sel = id;
     say("cc-ed-msg", ""); say("cc-as-msg", ""); say("cc-box-msg", "");
     await loadCircuit();
@@ -672,7 +672,7 @@
     const name = $("cc-box-name").value.trim();
     if (!name) return say("cc-box-msg", "Indiquez un nom (60 caractères au plus).", "error");
     if (boxMode === "create") {
-      if (!confirmLeave()) return;
+      if (!(await confirmLeave())) return;
       const { data, error } = await sb.rpc("absence_circuit_create", { p_name: name, p_copy_from: Number($("cc-box-copy").value) || null });
       if (error) return say("cc-box-msg", error.message, "error");
       closeBox(); await refreshOverview(); state.sel = Number(data); await loadCircuit();
@@ -688,7 +688,7 @@
     if (state.ro) return;
     const c = current();
     if (c.is_default) return;
-    if (!confirm("Supprimer le circuit « " + c.name + " » ? Ses membres suivront le circuit général pour leurs nouvelles demandes ; les demandes en cours gardent leur circuit.")) return;
+    if (!(await OnconicDialog.confirm("Supprimer le circuit « " + c.name + " » ? Ses membres suivront le circuit général pour leurs nouvelles demandes ; les demandes en cours gardent leur circuit.", { confirmLabel: "Supprimer", danger: true }))) return;
     const { error } = await sb.rpc("absence_circuit_delete", { p_circuit: c.id });
     if (error) return say("cc-ed-msg", error.message, "error");
     state.orig = snapshot(); state.assignOrig = assignSnapshot();

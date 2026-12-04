@@ -361,9 +361,9 @@
     }
     if (state.role === "admin" && !n.is_me) {
       c.append(button("Supprimer ce retour", "btn btn-outline ug-copy lt-danger", async () => {
-        if (!confirm("Supprimer ce retour ?")) return;
+        if (!(await OnconicDialog.confirm("Supprimer ce retour ?", { confirmLabel: "Supprimer", danger: true }))) return;
         const { error } = await sb.from("event_takeaways").delete().eq("id", n.id);
-        if (error) return alert("Suppression refusée : " + error.message);
+        if (error) return OnconicDialog.alert("Suppression refusée : " + error.message, { title: "Action impossible" });
         await refresh(e.id);
       }));
     }
@@ -392,7 +392,7 @@
     save.type = "submit";
     row.append(save);
     if (existing) row.append(button("Supprimer", "btn btn-outline ug-copy lt-danger", async () => {
-      if (!confirm("Supprimer votre retour ?")) return;
+      if (!(await OnconicDialog.confirm("Supprimer votre retour ?", { confirmLabel: "Supprimer", danger: true }))) return;
       const { error } = await sb.from("event_takeaways").delete().eq("id", existing.id);
       if (error) return say(msg, "Suppression impossible : " + error.message);
       await refresh(e.id);
@@ -442,8 +442,8 @@
       open.href = url.replace(/^https:/, "webcal:");
       const actions = el("div", "btn-row");
       actions.append(open, button("Générer un nouveau lien", "btn btn-outline ug-copy", async () => {
-        if (!confirm("Générer un nouveau lien ? Les anciens liens cesseront de fonctionner dans vos agendas (congrès, absences et agenda combiné).")) return;
-        try { token = await get(true); render(); } catch (x) { alert("Impossible de renouveler le lien."); }
+        if (!(await OnconicDialog.confirm("Générer un nouveau lien ? Les anciens liens cesseront de fonctionner dans vos agendas (congrès, absences et agenda combiné).", { confirmLabel: "Générer" }))) return;
+        try { token = await get(true); render(); } catch (x) { OnconicDialog.alert("Impossible de renouveler le lien.", { title: "Action impossible" }); }
       }));
       box.append(actions);
       const ol = el("ol", "cg-steps");
@@ -504,7 +504,7 @@
       const v = input.value.trim();
       if (!/^https:\/\/chat\.whatsapp\.com\/\S+$/.test(v)) { input.setCustomValidity("Lien attendu : https://chat.whatsapp.com/…"); input.reportValidity(); return; }
       const { error } = await sb.from("events").update({ whatsapp_url: v }).eq("id", e.id);
-      if (error) return alert("Enregistrement impossible : " + error.message);
+      if (error) return OnconicDialog.alert("Enregistrement impossible : " + error.message, { title: "Action impossible" });
       await refresh(e.id);
     });
     input.addEventListener("input", () => input.setCustomValidity(""));
@@ -531,7 +531,7 @@
       ? sb.from("event_participants").upsert({ event_id: e.id, user_id: state.me.id, status }, { onConflict: "event_id,user_id" })
       : sb.from("event_participants").delete().eq("event_id", e.id).eq("user_id", state.me.id);
     const { error } = await q;
-    if (error) return alert("Impossible d'enregistrer : " + error.message);
+    if (error) return OnconicDialog.alert("Impossible d'enregistrer : " + error.message, { title: "Action impossible" });
     // Prévient (une seule fois par événement) les autres membres qui ont accepté les notifications ; sans effet sur la page
     if (status === "going" || status === "presenting") sb.functions.invoke("notify-event-join", { body: { event_id: e.id } }).catch(() => {});
     await refresh(e.id);
@@ -622,9 +622,9 @@
   }
 
   async function remove(e) {
-    if (!confirm(`Supprimer « ${e.title} » pour tous les membres ?`)) return;
+    if (!(await OnconicDialog.confirm(`Supprimer « ${e.title} » pour tous les membres ?`, { confirmLabel: "Supprimer", danger: true }))) return;
     const { error } = await sb.from("events").delete().eq("id", e.id);
-    if (error) return alert("Suppression refusée : " + error.message);
+    if (error) return OnconicDialog.alert("Suppression refusée : " + error.message, { title: "Action impossible" });
     await refresh();
   }
 

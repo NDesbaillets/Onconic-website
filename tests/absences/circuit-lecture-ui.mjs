@@ -113,7 +113,7 @@ async function ctxPage(viewport, mock, url) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  page.on('dialog', (d) => d.dismiss());
+  await page.addLocatorHandler(page.locator('dialog[open]'), async (d) => { errors.push('dialogue inattendu en lecture seule'); await d.locator('button').first().click(); }); // la lecture seule n'ouvre aucun dialogue
   await page.goto(BASE + url);
   return page;
 }

@@ -219,7 +219,7 @@
       const sp = spec();
       const chosen = [...out.querySelectorAll("input[type=checkbox]:checked")].map((c) => preview[+c.dataset.i]);
       if (!chosen.length) return fail("Aucune lettre cochée.");
-      if (!confirm(`Modifier ${chosen.length} lettre${chosen.length > 1 ? "s" : ""} (texte, médicaments indexés et fichier Word) ? Pour revenir en arrière, refaites le remplacement dans l'autre sens.`)) return;
+      if (!(await OnconicDialog.confirm(`Modifier ${chosen.length} lettre${chosen.length > 1 ? "s" : ""} (texte, médicaments indexés et fichier Word) ? Pour revenir en arrière, refaites le remplacement dans l'autre sens.`, { confirmLabel: "Modifier" }))) return;
       msg.className = "form-msg"; out.querySelectorAll("button").forEach((b) => (b.disabled = true));
       let done = 0, occ = 0; const wordMiss = [], errors = [];
       for (const [i, p] of chosen.entries()) {

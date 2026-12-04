@@ -42,7 +42,6 @@ const sb = {
   } },
 };
 window.supabase = { createClient: () => sb };
-window.confirm = () => true;
 window.__copied = [];
 Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied.push(t); } }, configurable: true });`;
 

@@ -1187,7 +1187,7 @@
       if (a.status === "draft" && mineEntered) {
         act.append(button("Envoyer pour validation…", "btn", () => openSend([], state.who)),
           button("Retirer", "btn btn-outline lt-danger", async () => {
-            if (!confirm(`Retirer ce brouillon (${period(a.start_date, a.end_date)}) ?`)) return;
+            if (!(await OnconicDialog.confirm(`Retirer ce brouillon (${period(a.start_date, a.end_date)}) ?`, { confirmLabel: "Retirer", danger: true }))) return;
             const { error } = await sb.rpc("absence_withdraw_for", { p_id: a.id });
             if (error) return say($("ab-mine-msg"), error.message, "error");
             say($("ab-mine-msg"), "Brouillon retiré.", "ok");
@@ -1195,7 +1195,7 @@
           }));
       } else if (a.status === "requested" && mineEntered) {
         act.append(button("Annuler la demande", "btn btn-outline lt-danger", async () => {
-          if (!confirm(`Annuler cette demande en cours (${period(a.start_date, a.end_date)}) ?`)) return;
+          if (!(await OnconicDialog.confirm(`Annuler cette demande en cours (${period(a.start_date, a.end_date)}) ?`, { confirmLabel: "Annuler la demande", danger: true }))) return;
           const { error } = await sb.rpc("absence_withdraw_for", { p_id: a.id });
           if (error) return say($("ab-mine-msg"), error.message, "error");
           say($("ab-mine-msg"), "Demande annulée.", "ok");
@@ -1204,7 +1204,7 @@
       } else if (a.status === "approved" && !a.change_type) {
         act.append(button("Demander une modification", "btn btn-outline", () => act.replaceWith(editForm(a, "changefor"))),
           button("Demander la suppression", "btn btn-outline lt-danger", async () => {
-            if (!confirm("Demander la suppression de cette absence validée ? Elle reste validée jusqu'à la décision des validateurs.")) return;
+            if (!(await OnconicDialog.confirm("Demander la suppression de cette absence validée ? Elle reste validée jusqu'à la décision des validateurs.", { confirmLabel: "Demander la suppression", danger: true }))) return;
             const { error } = await sb.rpc("absence_request_change_for", { p_user: state.who, p_id: a.id, p_type: "delete", p_kind: null, p_note: null, p_start: null, p_end: null });
             if (error) return say($("ab-mine-msg"), error.message, "error");
             say($("ab-mine-msg"), "Demande de suppression envoyée. L'absence reste validée jusqu'à la décision.", "ok");
@@ -1225,7 +1225,7 @@
       if (state.isDir && state.who && (a.status === "approved" || a.status === "requested")) {
         if (a.status === "approved") row.append(button("Modifier (direction)", "btn btn-outline", () => row.replaceWith(editForm(a, "direction"))));
         row.append(button("Annuler cette absence (direction)", "btn btn-outline lt-danger", async () => {
-          if (!confirm(`Annuler l'absence de ${$("ab-who").selectedOptions[0].textContent} (${period(a.start_date, a.end_date)}) ? Une notification sera envoyée au membre.`)) return;
+          if (!(await OnconicDialog.confirm(`Annuler l'absence de ${$("ab-who").selectedOptions[0].textContent} (${period(a.start_date, a.end_date)}) ? Une notification sera envoyée au membre.`, { confirmLabel: "Annuler l'absence", danger: true }))) return;
           const { error } = await sb.rpc("absence_direction_cancel", { p_id: a.id });
           if (error) return say($("ab-mine-msg"), error.message, "error");
           say($("ab-mine-msg"), "Absence annulée par la direction : notification mise en file.", "ok");
@@ -1243,7 +1243,7 @@
         button("Envoyer pour validation…", "btn", () => openSend([])),
         button("Modifier", "btn btn-outline", () => swap(editForm(a, "update"))),
         button("Retirer", "btn btn-outline lt-danger", async () => {
-          if (!confirm(`Retirer ce brouillon (${period(a.start_date, a.end_date)}) ?`)) return;
+          if (!(await OnconicDialog.confirm(`Retirer ce brouillon (${period(a.start_date, a.end_date)}) ?`, { confirmLabel: "Retirer", danger: true }))) return;
           const { error } = await sb.rpc("absence_withdraw", { p_id: a.id });
           if (error) return say($("ab-mine-msg"), error.message, "error");
           say($("ab-mine-msg"), "Brouillon retiré.", "ok");
@@ -1254,7 +1254,7 @@
         button("Renvoyer l'e-mail aux validateurs", "btn btn-outline", () => resend([a.id])),
         button("Modifier (repasse en brouillon)", "btn btn-outline", () => swap(editForm(a, "update"))),
         button("Annuler la demande", "btn btn-outline lt-danger", async () => {
-          if (!confirm(`Annuler cette demande en cours (${period(a.start_date, a.end_date)}) ? Les validations déjà données seront perdues.`)) return;
+          if (!(await OnconicDialog.confirm(`Annuler cette demande en cours (${period(a.start_date, a.end_date)}) ? Les validations déjà données seront perdues.`, { confirmLabel: "Annuler la demande", danger: true }))) return;
           const { error } = await sb.rpc("absence_withdraw", { p_id: a.id });
           if (error) return say($("ab-mine-msg"), error.message, "error");
           say($("ab-mine-msg"), "Demande annulée.", "ok");
@@ -1264,7 +1264,7 @@
       actions.append(
         button("Modifier et renvoyer", "btn btn-outline", () => swap(editForm(a, "update"))),
         button("Archiver", "btn btn-outline lt-danger", async () => {
-          if (!confirm(`Archiver cette demande refusée (${period(a.start_date, a.end_date)}) ? La demande reste consultable dans l'historique.`)) return;
+          if (!(await OnconicDialog.confirm(`Archiver cette demande refusée (${period(a.start_date, a.end_date)}) ? La demande reste consultable dans l'historique.`, { confirmLabel: "Archiver", danger: true }))) return;
           const { error } = await sb.rpc("absence_delete_rejected", { p_id: a.id });
           if (error) return say($("ab-mine-msg"), error.message, "error");
           say($("ab-mine-msg"), "Demande refusée archivée. Elle reste consultable dans l'historique.", "ok");
@@ -1275,7 +1275,7 @@
       actions.append(
         button("Modifier", "btn btn-outline", () => swap(editForm(a, "direction"))),
         button("Annuler cette absence", "btn btn-outline lt-danger", async () => {
-          if (!confirm(`Annuler votre absence (${period(a.start_date, a.end_date)}) ?`)) return;
+          if (!(await OnconicDialog.confirm(`Annuler votre absence (${period(a.start_date, a.end_date)}) ?`, { confirmLabel: "Annuler l'absence", danger: true }))) return;
           const { error } = await sb.rpc("absence_direction_cancel", { p_id: a.id });
           if (error) return say($("ab-mine-msg"), error.message, "error");
           say($("ab-mine-msg"), "Absence annulée.", "ok");
@@ -1285,7 +1285,7 @@
       actions.append(
         button("Demander une modification", "btn btn-outline", () => swap(editForm(a, "change"))),
         button("Demander la suppression", "btn btn-outline lt-danger", async () => {
-          if (!confirm("Demander la suppression de cette absence validée ? Elle reste validée jusqu'à la décision du valideur.")) return;
+          if (!(await OnconicDialog.confirm("Demander la suppression de cette absence validée ? Elle reste validée jusqu'à la décision du valideur.", { confirmLabel: "Demander la suppression", danger: true }))) return;
           const { error } = await sb.rpc("absence_request_change", { p_id: a.id, p_type: "delete", p_kind: null, p_note: null, p_start: null, p_end: null });
           if (error) return say($("ab-mine-msg"), error.message, "error");
           say($("ab-mine-msg"), "Demande de suppression envoyée. L'absence reste validée jusqu'à la décision.", "ok");
@@ -1460,7 +1460,7 @@
       }
       const act = el("div", "btn-row ab-actions");
       act.append(button("Archiver", "btn btn-outline lt-danger", async () => {
-        if (!confirm(`Archiver la demande refusée de ${a.name} (${period(a.start_date, a.end_date)}) ? La demande reste consultable dans l'historique.`)) return;
+        if (!(await OnconicDialog.confirm(`Archiver la demande refusée de ${a.name} (${period(a.start_date, a.end_date)}) ? La demande reste consultable dans l'historique.`, { confirmLabel: "Archiver", danger: true }))) return;
         const { error: e2 } = await sb.rpc("absence_delete_rejected", { p_id: a.id });
         if (e2) return say($("ab-todo-msg"), e2.message, "error");
         say($("ab-todo-msg"), "Demande refusée archivée. Elle reste consultable dans l'historique.", "ok");
@@ -1735,8 +1735,8 @@
       open.href = url.replace(/^https:/, "webcal:");
       const actions = el("div", "btn-row");
       actions.append(open, button("Générer un nouveau lien", "btn btn-outline", async () => {
-        if (!confirm("Générer un nouveau lien ? Les anciens liens cesseront de fonctionner dans vos agendas (absences, congrès et agenda combiné).")) return;
-        try { token = await get(true); render(); } catch (x) { alert("Impossible de renouveler le lien."); }
+        if (!(await OnconicDialog.confirm("Générer un nouveau lien ? Les anciens liens cesseront de fonctionner dans vos agendas (absences, congrès et agenda combiné).", { confirmLabel: "Générer" }))) return;
+        try { token = await get(true); render(); } catch (x) { OnconicDialog.alert("Impossible de renouveler le lien.", { title: "Action impossible" }); }
       }));
       box.append(actions);
       const ol = el("ol", "ab-steps");
@@ -2330,7 +2330,7 @@
       if (!start.value || !end.value || end.value < start.value) return say(msg, "Vérifiez les dates.", "error");
       if (kind.value === "autre" && note.value.trim().length < 2) return say(msg, "Indiquez le type d'absence.", "error");
       const name = who.selectedOptions[0].textContent.split(" · ")[0];
-      if (!confirm(`Ajouter cette absence pour ${name} ? Elle est enregistrée sans validation ni formulaire PDF${who.value === state.ctx.me ? "" : ", et une notification sera envoyée au membre"}.`)) return;
+      if (!(await OnconicDialog.confirm(`Ajouter cette absence pour ${name} ? Elle est enregistrée sans validation ni formulaire PDF${who.value === state.ctx.me ? "" : ", et une notification sera envoyée au membre"}.`, { confirmLabel: "Ajouter" }))) return;
       const btn = ev.submitter || ev.target.querySelector("button[type=submit]");
       btn.disabled = true;
       const { data, error } = await sb.rpc("absence_direction_add", { p_user: who.value, p_kind: kind.value, p_note: note.value.trim(), p_start: start.value, p_end: end.value, p_confidential: kind.value === "autre" && conf.checked });

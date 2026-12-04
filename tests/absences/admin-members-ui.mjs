@@ -47,8 +47,7 @@ const sb = {
     return { data: null, error: null };
   },
 };
-window.supabase = { createClient: () => sb };
-window.confirm = () => true;`;
+window.supabase = { createClient: () => sb };`;
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const errors = [];
@@ -137,6 +136,12 @@ try {
   // Changement de rôle depuis la fiche
   await p.locator('.am-row', { hasText: 'Eva Blanc' }).click();
   await p.locator('.am-rolesel').selectOption('nurse');
+  await p.locator('dialog[open]').waitFor();
+  await p.locator('dialog[open] button', { hasText: 'Annuler' }).click();
+  await p.waitForFunction(() => document.querySelector('.am-rolesel').value !== 'nurse'); // annulation : le rôle revient à sa valeur
+  assert.equal((await p.evaluate(() => window.__calls.filter((c) => c.name === 'admin_set_role').length)), 0);
+  await p.locator('.am-rolesel').selectOption('nurse');
+  await p.locator('dialog[open] button', { hasText: 'Changer le rôle' }).click();
   await p.locator('#am-msg.ok', { hasText: 'rôle' }).waitFor();
   assert.match(await p.locator('.am-row.is-active').innerText(), /Infirmier/);
   ok('changement de rôle : la ligne est mise à jour');

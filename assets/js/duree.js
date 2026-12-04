@@ -276,7 +276,7 @@
     });
     $("ug-import").addEventListener("click", async () => {
       if (!parsed) return;
-      if (!confirm(`Remplacer toutes les lignes existantes par ${parsed.rows.length > 1 ? "les " + parsed.rows.length + " lignes" : "la ligne"} de « ${parsed.name} » ?`)) return;
+      if (!(await OnconicDialog.confirm(`Remplacer toutes les lignes existantes par ${parsed.rows.length > 1 ? "les " + parsed.rows.length + " lignes" : "la ligne"} de « ${parsed.name} » ?`, { confirmLabel: "Remplacer", danger: true }))) return;
       $("ug-import").disabled = true;
       out.className = "form-msg";
       out.textContent = "Import en cours…";
