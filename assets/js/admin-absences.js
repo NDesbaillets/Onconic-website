@@ -1,9 +1,11 @@
-// Administration des absences : cadres valideurs et seuil d'absents simultanés, par clinique. Réservé aux admins (contrôlé aussi en base).
+// Section « Qui valide » de la page Validation des absences : cadres valideurs et seuil d'absents simultanés, par clinique, et suivi des notifications.
+// Réservé à l'admin et à la direction (contrôlé aussi en base) ; session, déconnexion et ug-status sont gérés par admin-circuit.js.
+// Chaque changement émet « aa-changed » : admin-circuit.js relit le circuit.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
   const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
   const $ = (id) => document.getElementById(id);
-  const state = { clinics: [], cadres: [], sans: 0 };
+  const state = { clinics: [], cadres: [], off: [] };
 
   function el(tag, cls, txt) {
     const e = document.createElement(tag);
@@ -15,9 +17,8 @@
   const plur = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
   async function notifications() {
-    let box = $("aa-notifications");
-    if (!box) { box = el("section", "card"); box.id = "aa-notifications"; $("aa-tool").prepend(box); }
-    box.replaceChildren(el("h2", null, "Suivi des notifications"));
+    const box = $("aa-notifications");
+    box.replaceChildren();
     const [status, failures, health] = await Promise.all([sb.rpc("absence_notification_status"), sb.rpc("absence_notification_failures"), sb.rpc("absence_worker_health")]);
     if (status.error || failures.error || health.error) { box.append(el("p", "form-msg error", "Suivi indisponible : vérifiez la migration du module Absences.")); return; }
     const s = status.data;
@@ -39,16 +40,22 @@
   async function load() {
     const { data, error } = await sb.rpc("admin_absence_config");
     if (error) throw error;
+    if (!data) throw new Error("réponse vide");
     state.clinics = data.clinics || [];
     state.cadres = data.cadres || [];
-    state.sans = Number(data.cadres_sans_validation) || 0;
+    // Cadres pas encore validateurs (lecture seule de admin_members) ; en cas d'échec, la liste reste simplement vide
+    const m = await sb.rpc("admin_members");
+    state.off = m.error ? [] : (m.data || []).filter((r) => r.role === "cadre" && !r.absence_validator)
+      .map((r) => ({ id: r.id, name: r.full_name || [r.first_name, r.last_name].filter(Boolean).join(" ") || r.email }));
   }
+  const changed = () => document.dispatchEvent(new CustomEvent("aa-changed"));
 
   // Tri des cadres (module name-sort.js) : nom de famille par défaut, choix mémorisé
   const SORT_MODES = ["family", "first"];
   const sortedCadres = () => (window.OnconicSort
     ? window.OnconicSort.sortPeople(state.cadres, { mode: window.OnconicSort.getMode("admin-validateurs", SORT_MODES) })
     : state.cadres);
+  const sortedOff = () => (window.OnconicSort ? window.OnconicSort.sortPeople(state.off, { mode: window.OnconicSort.getMode("admin-validateurs", SORT_MODES) }) : state.off);
   function card(c) {
     const root = el("article", "card aa-card");
     const head = el("div", "aa-head");
@@ -65,6 +72,7 @@
       if (error) { input.value = c.max_absent; return say("Refusé : " + error.message, "error"); }
       c.max_absent = n;
       say(`${c.clinic} : avertissement au-delà de ${plur(n, "absent", "absents")} en même temps.`, "ok");
+      changed();
     });
     max.append(input);
     head.append(max);
@@ -74,9 +82,12 @@
     fs.append(el("legend", null, "Cadres qui valident les absences de cette clinique"));
     const chosen = new Set(c.validators || []);
     if (!state.cadres.length) {
-      fs.append(el("p", "muted", state.sans
-        ? "Aucun médecin cadre n'est validateur des absences. Cochez « Validateur des absences » sur sa fiche dans « Membres et accès »."
-        : "Aucun membre n'a encore le rôle Médecin cadre. Attribuez-le dans « Membres et accès »."));
+      const p = el("p", "muted", state.off.length
+        ? "Aucun médecin cadre n'est encore validateur des absences. "
+        : "Aucun membre n'a encore le rôle Médecin cadre. Attribuez-le dans ");
+      const a = el("a", null, "Membres et accès"); a.href = "/admin/membres.html";
+      p.append(...(state.off.length ? [] : [a, document.createTextNode(".")]));
+      fs.append(p);
     }
     for (const cadre of sortedCadres()) {
       const lab = el("label", "cg-check am-tool");
@@ -93,9 +104,25 @@
         c.validators = [...chosen];
         say(`${c.clinic} : ${chosen.size ? plur(chosen.size, "valideur désigné", "valideurs désignés") : "aucun valideur (les administrateurs décident)"}.`, "ok");
         note.hidden = chosen.size > 0;
+        changed();
       });
       lab.append(cb, el("span", null, cadre.name + (cadre.role === "direction" ? " (direction)" : "")));
       fs.append(lab);
+    }
+    for (const cadre of sortedOff()) {
+      const row = el("div", "cg-check am-tool aa-off");
+      const btn = el("button", "btn btn-outline", "Le rendre validateur"); btn.type = "button";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        const { error } = await sb.rpc("admin_set_absence_validator", { p_user: cadre.id, p_on: true });
+        if (error) { btn.disabled = false; return say("Refusé : " + error.message, "error"); }
+        try { await load(); } catch (e) { return say("Rechargement impossible : " + e.message, "error"); }
+        draw();
+        say(`${cadre.name} est maintenant validateur des absences : cochez ses cliniques.`, "ok");
+        changed();
+      });
+      row.append(el("span", null, cadre.name + " : pas encore validateur "), btn);
+      fs.append(row);
     }
     root.append(fs);
     const note = el("p", "muted am-note", "Aucun valideur désigné : les demandes de cette clinique vont aux administrateurs.");
@@ -104,19 +131,18 @@
     return root;
   }
 
+  const draw = () => $("aa-list").replaceChildren(...state.clinics.map(card));
+
   (async () => {
-    if (!sb) return ($("ug-status").textContent = "Service indisponible.");
-    const { data } = await sb.auth.getSession();
-    if (!data.session) return (location.href = "/fr/the-hive.html");
-    $("logout").addEventListener("click", async () => { await sb.auth.signOut(); location.href = "/fr/"; });
+    if (!sb) return;
     const { data: role } = await sb.rpc("current_role_name");
-    if (role !== "admin" && role !== "direction") return ($("ug-status").textContent = "Page réservée à l'administration.");
-    try { await load(); } catch (e) { return ($("ug-status").textContent = "Chargement impossible : " + e.message); }
-    $("ug-status").hidden = true;
-    $("aa-tool").hidden = false;
-    const drawList = () => $("aa-list").replaceChildren(...state.clinics.map(card));
-    if (window.OnconicSort && $("aa-sort-slot")) $("aa-sort-slot").replaceChildren(window.OnconicSort.control("admin-validateurs", { modes: SORT_MODES, onChange: drawList }));
-    drawList();
+    if (role !== "admin" && role !== "direction") return;
+    try { await load(); } catch (e) { $("valideurs").hidden = false; return say("Chargement impossible : " + (e && e.message ? e.message : "réponse vide"), "error"); }
+    $("valideurs").hidden = false;
+    $("aa-notif-box").hidden = false;
+    if (window.OnconicSort && $("aa-sort-slot")) $("aa-sort-slot").replaceChildren(window.OnconicSort.control("admin-validateurs", { modes: SORT_MODES, onChange: draw }));
+    draw();
+    if (location.hash === "#valideurs") $("valideurs").scrollIntoView();
     await notifications();
   })();
 })();

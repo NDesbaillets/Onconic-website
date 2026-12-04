@@ -218,3 +218,6 @@
   .ab-circuit-ctl input[type="number"] { width: 100%; }
 }
 .ab-circuit-link { margin: var(--space-2) 0 0; font-size: .82rem; }
+.cc .aa-off span { color: var(--ink-600); }
+.cc .aa-off { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cc #cc-back { margin-bottom: var(--space-2); }

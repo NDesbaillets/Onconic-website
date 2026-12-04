@@ -10,7 +10,7 @@
 - **Rattachements datés (10.11.2026, `supabase/absences_cliniques_datees.sql`)** : `profiles.clinics` = cliniques actuelles ; l'admin programme dans Membres et accès « à partir du JJ.MM.AAAA : cliniques … » (`member_clinic_changes`, date future, rotation des assistants tous les 6 mois, CDC qui changent de clinique). `member_clinics(user, du, au)` donne les cliniques sur une période ; les validateurs d'une absence sont ceux des cliniques pendant ses dates (union si la demande chevauche un changement, modification demandée comprise : `absence_lo/hi`). Tâche pg_cron quotidienne `apply_clinic_changes()` (00h07) : un changement échu devient les cliniques actuelles. Les demandes en cours **dont personne n'a encore décidé** sont réacheminées à chaque changement (`absence_reroute`) ; une demande déjà partiellement validée garde ses validateurs. Chevauchements calculés jour par jour.
 - Les médecins (assistant, CDC, cadre) règlent eux-mêmes leurs cliniques **actuelles** dans Mon compte (`my_clinics()`, `my_set_clinics()`), et voient les changements programmés (lecture seule) ; l'admin peut tout modifier.
 - Planning : ordre d'affichage personnalisable (glisser-déposer ou flèches, « Ordre d'affichage » dans Choisir les personnes ; `prefs.order` gardé dans le navigateur).
-- Valideurs : `absence_validators(clinic, user_id)`, réglés par l'admin dans `/admin/absences.html` (un seul valideur suffit). Sans valideur désigné, les demandes vont aux admins, qui valident tout. Nul ne valide ses propres absences (sauf l'admin).
+- Valideurs : `absence_validators(clinic, user_id)`, réglés par l'admin dans la section « Qui valide » de `/admin/circuit-absences.html` (un seul valideur suffit). Sans valideur désigné, les demandes vont aux admins, qui valident tout. Nul ne valide ses propres absences (sauf l'admin).
 
 ## Fonctionnement
 - Tout passe par des fonctions SQL `absence_*` (aucun accès direct aux tables). Statuts : demandée, validée, refusée, annulée. Une absence validée reste telle quelle et affichée pendant une demande de modification ou de suppression ; le valideur accepte ou refuse le changement.
@@ -93,7 +93,7 @@
 ## Mise en service (ordre)
 1. Exécuter `supabase/absences.sql`, puis `cadre_medecin.sql`, `cadre_validateur.sql` et `absences_validation.sql`.
 2. Déployer `notify-absence` (JWT vérifié, secret `SMTP_PASSWORD`) et `absence-feed` (sans JWT).
-3. Fusionner la PR, puis dans `/admin/membres.html` : rôle Cadre aux cadres, cliniques aux médecins, et `/admin/absences.html` pour les valideurs.
+3. Fusionner la PR, puis dans `/admin/membres.html` : rôle Cadre aux cadres, cliniques aux médecins, et la section « Qui valide » de `/admin/circuit-absences.html` pour les valideurs.
 
 ## Sélecteur rapide de mois (10.11.2026)
 `window.monthPicker` dans `assets/js/site.js` : un clic sur le mois affiché (planning des absences, calendrier Congrès) ouvre l'année (flèches ou saisie) et les 12 mois, avec « Aujourd'hui » ; Échap, clic extérieur, focus rendu au bouton. À brancher sur tout nouvel agenda : `monthPicker(bouton, { get: () => ({ y, m }), onPick: (y, m) => … })`.
@@ -124,7 +124,7 @@ Migration `supabase/migrations/202611110001_absence_hardening.sql` : choix initi
 - Contrôle : `absence_worker_health()` renvoie `scheduled` et `configured` à vrai ; l'appel cron renvoie 200.
 
 ## Circuit de validation : visualisation et simulateur (17.11.2026, phase 1, migration `202611170001_circuit_absences.sql`)
-- Page `/admin/circuit-absences.html` (admin et direction, lien depuis `/admin/absences.html`), en lecture seule : schéma du circuit (pré-avis consultatif en parallèle, 1re ligne validateurs de clinique, visa de la direction, PDF), avertissements de configuration (clinique sans validateur actif, validateur désigné mais inactif avec la raison, aucune direction), tableau par clinique, simulateur « qui sera sollicité pour tel membre à telles dates ».
+- Page `/admin/circuit-absences.html` (admin et direction, lien depuis l'app Absences), en lecture seule : schéma du circuit (pré-avis consultatif en parallèle, 1re ligne validateurs de clinique, visa de la direction, PDF), avertissements de configuration (clinique sans validateur actif, validateur désigné mais inactif avec la raison, aucune direction), tableau par clinique, simulateur « qui sera sollicité pour tel membre à telles dates ».
 - Fonctions `absence_circuit_overview()` et `absence_circuit_simulate(user, from, to)` : elles réutilisent les fonctions du circuit réel (`absence_required_validators`, `absence_validator_ids`, `absence_direction_recipients`, `absence_opinion_recipients`, cliniques datées), donc le simulateur suit toute évolution du circuit.
 - Suite proposée : phase 2, circuit décrit en données (étapes ordonnées, règle tous / un seul, bloquant ou consultatif, conditions), avec reprise exacte du circuit actuel ; phase 3, édition par l'admin. En attente des réponses de Nicolas : variantes par clinique ou par rôle, étapes à prévoir, qui modifie le circuit.
 
@@ -182,3 +182,7 @@ Migration `202611180002` (à appliquer après `202611180001`), fonction `notify-
 - **Inventaire** (fichier, source, ordre avant et après, sélecteur) : `docs/listes-de-personnes.md`. Garde-fou : `tests/absences/name-lists.test.mjs` échoue si une liste inventoriée n'est plus triée, ou si un appel SQL de personnes n'est ni inventorié ni exclu avec sa raison. Toute nouvelle liste de personnes s'ajoute à l'inventaire, au test et au tri.
 - Tests de navigateur : `name-lists-ui.mjs` (Direction, Résumé de, diffusion, planning, Congrès, annuaire, comptes temporaires, circuits) en plus de `name-sort-ui.mjs`.
 - Limite connue : un nom qui n'arrive qu'en chaîne est découpé par heuristique (dernier mot = nom, particules « de », « van »… rattachées). Les noms composés sans particule (« Maria Del Carmen Lopez ») ou un prénom en second restent mal placés ; les listes qui reçoivent `first_name` et `last_name` sont exactes.
+
+## Administration regroupée (04.12.2026)
+- Barre d'onglets commune `assets/js/admin-nav.js` + `assets/css/admin-nav.css` (← The Hive, Membres et accès, Validation des absences, Diffusion et agendas, Calendrier) sur les quatre pages d'administration ; boutons croisés supprimés. Le médecin cadre (lecture seule) ne voit pas la barre, mais « ← Absences » (`#cc-back`).
+- `/admin/circuit-absences.html` devient « Validation des absences » : section « Qui valide » (`admin-absences.js` : valideurs et seuil par clinique, cadres pas encore validateurs avec « Le rendre validateur » via `admin_members` et `admin_set_absence_validator`), puis Circuit, Simulateur, détails, et « Suivi des notifications » en bas. L'événement `aa-changed` fait relire le circuit. `admin/absences.html` redirige vers `#valideurs`. Aucun SQL.

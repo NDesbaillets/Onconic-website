@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co; img-src 'self' data:; style-src 'self'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
-  <title>Circuit de validation des absences · Administration · Onconic</title>
+  <title>Validation des absences · Administration · Onconic</title>
   <link rel="icon" href="/assets/img/mark-on-light.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -16,13 +16,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/css/onconic.css?v=20261128c">
-  <link rel="stylesheet" href="/assets/css/circuit.css?v=20261123b">
+  <link rel="stylesheet" href="/assets/css/circuit.css?v=20261204a">
+  <link rel="stylesheet" href="/assets/css/admin-nav.css?v=20261204a">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
+  <script src="/assets/js/admin-nav.js?v=20261204a" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/circuit-view.js?v=20261128a"></script>
   <script src="/assets/js/name-sort.js?v=20261128b" defer></script>
-  <script src="/assets/js/admin-circuit.js?v=20261128b" defer></script>
+  <script src="/assets/js/admin-circuit.js?v=20261204a" defer></script>
+  <script src="/assets/js/admin-absences.js?v=20261204a" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -40,37 +43,48 @@
   <main>
     <section class="section ug cc">
       <div class="container">
-        <a class="btn btn-outline hive-back" id="cc-back" href="/admin/absences.html">← Absences : valideurs</a>
+        <nav id="admin-nav" class="an" aria-label="Administration"></nav>
+        <a class="btn btn-outline" id="cc-back" href="/app/absences.html" hidden>← Absences</a>
         <span class="eyebrow" id="cc-eyebrow">Administration</span>
-        <h1>Absences : circuit de validation</h1>
+        <h1>Validation des absences</h1>
         <hr class="rule">
         <p class="form-msg" id="ug-status" role="status">Chargement…</p>
         <div id="cc-tool" hidden>
           <p class="cc-readonly" id="cc-ro-note" role="note" hidden>Lecture seule : seuls l'administration et la direction modifient le circuit.</p>
-          <div class="cc-head">
-            <div class="cc-tabs" id="cc-tabs" role="tablist" aria-label="Circuits de validation"></div>
-            <div class="cc-tools" id="cc-tools" role="toolbar" aria-label="Gérer les circuits">
-              <button class="cc-ib" id="cc-new" type="button" aria-label="Nouveau circuit" title="Nouveau circuit">+</button>
-              <button class="cc-ib" id="cc-rename" type="button" aria-label="Renommer le circuit" title="Renommer" hidden>✎</button>
-              <button class="cc-ib danger" id="cc-delete" type="button" aria-label="Supprimer le circuit" title="Supprimer le circuit" hidden>✕</button>
-              <button class="cc-ib" id="cc-up" type="button" aria-label="Monter le circuit dans l'ordre" title="Monter dans l'ordre" hidden>↑</button>
-              <button class="cc-ib" id="cc-down" type="button" aria-label="Descendre le circuit dans l'ordre" title="Descendre dans l'ordre" hidden>↓</button>
+          <section class="cc-sec" id="valideurs" aria-labelledby="aa-title" hidden>
+            <h2 class="cc-eyebrow" id="aa-title">Qui valide</h2>
+            <div id="aa-tool">
+              <p class="cc-hint">Pour chaque clinique, choisissez les médecins cadres qui valident les absences de ses membres. Un seul valideur suffit à décider. Sans valideur désigné, les demandes vont aux administrateurs, qui peuvent de toute façon tout valider. Seuls les médecins cadres cochés « Validateur des absences » sont proposés ; les autres se règlent dans <a href="/admin/membres.html">Membres et accès</a>.</p>
+              <p class="cc-hint">Le seuil d'absents simultanés déclenche un avertissement non bloquant pour le demandeur et le valideur : il est atteint quand le nombre de membres de la clinique absents le même jour (demandes en attente comprises) dépasse le maximum indiqué.</p>
+              <p class="form-msg" id="aa-msg" role="status" aria-live="polite"></p>
+              <div id="aa-sort-slot"></div>
+              <div id="aa-list" class="aa-grid"></div>
             </div>
-          </div>
-          <form class="cc-box" id="cc-box" hidden novalidate>
-            <strong id="cc-box-title">Nouveau circuit</strong>
-            <label class="cc-field">Nom (60 caractères au plus)<input id="cc-box-name" type="text" maxlength="60" autocomplete="off"></label>
-            <label class="cc-field" id="cc-box-copy-wrap">Point de départ<select id="cc-box-copy"></select></label>
-            <div class="cc-row">
-              <button class="cc-b primary" type="submit">Valider</button>
-              <button class="cc-b" id="cc-box-cancel" type="button">Annuler</button>
-            </div>
-            <p class="form-msg" id="cc-box-msg" role="status" aria-live="polite"></p>
-          </form>
-          <p class="cc-note" id="cc-note">Le circuit général s'applique à tous, sauf aux membres, rôles et cliniques attribués à un circuit alternatif (priorité : membre, rôle, clinique, puis général). Validateurs par clinique : <a href="/admin/absences.html">Absences : valideurs</a>. Rôles et accès : <a href="/admin/membres.html">Membres et accès</a>. Fériés, événements et présences obligatoires : <a href="/admin/calendrier.html">Gérer le calendrier</a>. Un administrateur peut valider à toute étape.</p>
+          </section>
 
           <section class="cc-sec cc-build" aria-labelledby="cc-flow-title">
             <h2 class="cc-eyebrow" id="cc-flow-title">Circuit</h2>
+            <div class="cc-head">
+              <div class="cc-tabs" id="cc-tabs" role="tablist" aria-label="Circuits de validation"></div>
+              <div class="cc-tools" id="cc-tools" role="toolbar" aria-label="Gérer les circuits">
+                <button class="cc-ib" id="cc-new" type="button" aria-label="Nouveau circuit" title="Nouveau circuit">+</button>
+                <button class="cc-ib" id="cc-rename" type="button" aria-label="Renommer le circuit" title="Renommer" hidden>✎</button>
+                <button class="cc-ib danger" id="cc-delete" type="button" aria-label="Supprimer le circuit" title="Supprimer le circuit" hidden>✕</button>
+                <button class="cc-ib" id="cc-up" type="button" aria-label="Monter le circuit dans l'ordre" title="Monter dans l'ordre" hidden>↑</button>
+                <button class="cc-ib" id="cc-down" type="button" aria-label="Descendre le circuit dans l'ordre" title="Descendre dans l'ordre" hidden>↓</button>
+              </div>
+            </div>
+            <form class="cc-box" id="cc-box" hidden novalidate>
+              <strong id="cc-box-title">Nouveau circuit</strong>
+              <label class="cc-field">Nom (60 caractères au plus)<input id="cc-box-name" type="text" maxlength="60" autocomplete="off"></label>
+              <label class="cc-field" id="cc-box-copy-wrap">Point de départ<select id="cc-box-copy"></select></label>
+              <div class="cc-row">
+                <button class="cc-b primary" type="submit">Valider</button>
+                <button class="cc-b" id="cc-box-cancel" type="button">Annuler</button>
+              </div>
+              <p class="form-msg" id="cc-box-msg" role="status" aria-live="polite"></p>
+            </form>
+            <p class="cc-note" id="cc-note">Le circuit général s'applique à tous, sauf aux membres, rôles et cliniques attribués à un circuit alternatif (priorité : membre, rôle, clinique, puis général). Les validateurs de chaque clinique se désignent dans « Qui valide », ci-dessus. Rôles et accès : <a href="/admin/membres.html">Membres et accès</a>. Un administrateur peut valider à toute étape.</p>
             <p class="cc-hint" id="cc-hint-flow">Les étapes d'une même colonne sont simultanées ; les colonnes se suivent de gauche à droite. Les demandes déjà envoyées gardent leur circuit.</p>
             <div class="cc-pre" id="cc-pre"></div>
             <div class="cc-builder" id="cc-builder" role="group" aria-label="Colonnes du circuit"></div>
@@ -115,7 +129,7 @@
             <div id="cc-warn" class="cc-warn"></div>
           </details>
           <details class="cc-sec cc-fold" id="cc-clinics-box">
-            <summary>Cliniques et validateurs <span id="cc-clinics-count">(0)</span></summary>
+            <summary>Où vont les demandes, par clinique <span id="cc-clinics-count">(0)</span></summary>
             <div class="cc-scroll"><table class="cc-table" id="cc-table"></table></div>
           </details>
           <details class="cc-sec cc-fold" id="cc-who-box">
@@ -132,6 +146,11 @@
           <details class="cc-sec cc-fold" id="cc-log-box">
             <summary>Journal des modifications</summary>
             <div id="cc-log" class="cc-log"></div>
+          </details>
+
+          <details class="cc-sec cc-fold" id="aa-notif-box" hidden>
+            <summary>Suivi des notifications</summary>
+            <div id="aa-notifications"></div>
           </details>
 
           <div class="cc-scrim" id="cc-scrim" hidden></div>

@@ -19,6 +19,7 @@ Garde-fou : `tests/absences/name-lists.test.mjs`. Toute nouvelle liste de person
 | `absences.js` | Blocage Ultragenda : médecins | `absence_agenda_tasks_list` | SQL | nom de famille | non |
 | `absences.js` | Exports (Word, Excel) | `absence_export`, `absence_planning` | déjà triés par `compareNames` | inchangé | clé `absences` |
 | `admin-absences.js` | Validateurs par clinique (cadres) | `admin_absence_config` | nom de famille | inchangé | oui, `admin-validateurs` (déjà livré) |
+| `admin-absences.js` | Validateurs par clinique : cadres pas encore validateurs | `admin_members` | nom de famille | inchangé | oui, `admin-validateurs` |
 | `admin-circuit.js` | Attributions, membres | `absence_circuit_overview` | nom de famille | inchangé | oui, `circuit-membres` |
 | `admin-circuit.js` | Simulateur, « Membre » | `absence_circuit_overview` | SQL | nom de famille | oui, `circuit-simulation` |
 | `admin-circuit.js` | Personnes désignées d'une étape | `absence_circuit_overview` | libellé complet (prénom d'abord) | nom de famille | oui, `circuit-personnes` |

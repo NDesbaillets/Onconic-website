@@ -6,63 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co; img-src 'self' data:; style-src 'self'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
-  <title>Absences · Administration · Onconic</title>
+  <meta http-equiv="refresh" content="0;url=/admin/circuit-absences.html#valideurs">
+  <title>Validation des absences · Onconic</title>
   <link rel="icon" href="/assets/img/mark-on-light.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
-  <link rel="manifest" href="/site.webmanifest">
-  <meta name="theme-color" content="#001B4D">
-  <meta name="apple-mobile-web-app-title" content="Onconic">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="/assets/css/onconic.css?v=20261128c">
-  <script src="/assets/js/site.js?v=20261110b" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
-  <script src="/assets/js/config.js?v=20261028"></script>
-  <script src="/assets/js/name-sort.js?v=20261128b" defer></script>
-  <script src="/assets/js/admin-absences.js?v=20261128b" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="container">
-      <a class="brand" href="/fr/"><img class="mark" src="/assets/img/mark-on-light.svg" alt="" width="40" height="35"><img class="wordmark" src="/assets/img/wordmark-on-light.svg" alt="Onconic" width="116" height="16"></a>
-      <button class="nav-toggle" aria-controls="nav" aria-expanded="false">Menu</button>
-      <nav class="nav" id="nav">
-        <a href="/fr/app/">The Hive</a>
-        <a href="/fr/app/compte.html">Mon compte</a>
-        <button class="btn btn-outline" id="logout" type="button">Se déconnecter</button>
-      </nav>
-    </div>
-  </header>
-
-  <main>
-    <section class="section ug">
-      <div class="container">
-        <a class="btn btn-outline hive-back" href="/fr/app/">← The Hive</a>
-        <span class="eyebrow">Administration</span>
-        <h1>Absences : valideurs par clinique</h1>
-        <hr class="rule">
-        <p><a class="btn btn-outline" href="/admin/circuit-absences.html">Voir le circuit de validation</a> <a class="btn btn-outline" href="/admin/diffusion-absences.html">Diffusion des absences</a> <a class="btn btn-outline" href="/admin/calendrier.html">Gérer le calendrier</a></p>
-        <p class="form-msg" id="ug-status" role="status">Chargement…</p>
-
-        <div id="aa-tool" hidden>
-          <p class="muted">Le <a href="/admin/circuit-absences.html">circuit de validation</a> montre qui valide quoi, dans quel ordre, et permet de le simuler. Pour chaque clinique, choisissez les médecins cadres qui valident les absences de ses membres. Seuls les médecins cadres cochés « Validateur des absences » dans <a href="/admin/membres.html">Membres et accès</a> apparaissent ici (tous les cadres ne valident pas). Un seul valideur suffit à décider. Sans valideur désigné, les demandes vont aux administrateurs, qui peuvent de toute façon tout valider. Seuls les médecins, CDC et cadres sont rattachés à une clinique (page <a href="/admin/membres.html">Membres et accès</a>) ; les autres rôles relèvent de la clinique « Administration ».</p>
-          <p class="muted">Le seuil d'absents simultanés déclenche un avertissement, non bloquant, pour le demandeur et pour le valideur : il est atteint quand le nombre de membres de la clinique absents le même jour (demandes en attente comprises) dépasse le maximum indiqué.</p>
-          <p class="form-msg" id="aa-msg" role="status" aria-live="polite"></p>
-          <div id="aa-sort-slot"></div>
-          <div id="aa-list" class="aa-grid"></div>
-          <p class="muted">Les jours fériés, vacances scolaires, événements et présences obligatoires se gèrent dans <a href="/admin/calendrier.html">Gérer le calendrier</a>.</p>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container">
-      <span>© 2026 Onconic · Lausanne, Suisse</span>
-      <span class="motto">ONCOLOGY MADE ICONIC</span>
-      <span class="footer-links"><a href="/fr/mentions-legales.html">Mentions légales</a> · <a href="/fr/confidentialite.html">Confidentialité</a> · <a href="mailto:contact@onconic.ch">contact@onconic.ch</a></span>
-    </div>
-  </footer>
+  <p><a href="/admin/circuit-absences.html#valideurs">Cette page est devenue « Validation des absences ».</a></p>
 </body>
 </html>

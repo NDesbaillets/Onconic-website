@@ -361,7 +361,7 @@
         cb.disabled = true;
         const { error } = await sb.rpc("admin_set_absence_validator", { p_user: r.id, p_on: cb.checked });
         if (error) { cb.checked = !cb.checked; cb.disabled = false; return say("Refusé : " + error.message, "error"); }
-        say(cb.checked ? `${nameOf(r)} est validateur des absences : choisissez ses cliniques dans « Absences : valideurs par clinique ».` : `${nameOf(r)} ne valide plus d'absences.`, "ok");
+        say(cb.checked ? `${nameOf(r)} est validateur des absences : choisissez ses cliniques dans « Validation des absences ».` : `${nameOf(r)} ne valide plus d'absences.`, "ok");
         await refresh();
       });
       lab.append(cb, el("span", null, "Validateur des absences"));
@@ -371,7 +371,7 @@
       if (!r.absence_validator) info.textContent = "Ne valide aucune absence : cochez la case pour pouvoir le ou la désigner par clinique.";
       else if ((r.validates || []).length) info.textContent = "Valide les absences de : " + r.validates.join(", ") + ". ";
       else info.textContent = "Aucune clinique désignée pour l'instant : ";
-      if (r.absence_validator) { const a = el("a", null, "choisir les cliniques"); a.href = "/admin/absences.html"; info.append(a, document.createTextNode(".")); }
+      if (r.absence_validator) { const a = el("a", null, "choisir les cliniques"); a.href = "/admin/circuit-absences.html#valideurs"; info.append(a, document.createTextNode(".")); }
       c.append(info);
     }
     if (r.role === "assistant" && "admin_lead" in r && !r.access_until) {
@@ -514,7 +514,7 @@
     if (r.role === "direction") notes.push("Admin de direction : gère les membres (sauf les comptes admin et direction), le calendrier commun et les deux annuaires, valide les absences en 2e ligne (et en 1re ligne si désigné·e validateur·trice d'une clinique), saisit des absences au nom d'un membre.");
     if (r.role === "member") notes.push("Compte en attente : choisissez un rôle pour ouvrir les accès.");
     if (r.role === "cdc") notes.push("CDC (chef·fe de clinique) : droits d'un médecin assistant, plus modification et validation des fiches Key trials des cliniques cochées.");
-    if (r.role === "cadre") notes.push("Médecin cadre : exactement les droits d'un·e CDC, plus, si la case « Validateur des absences » est cochée, la validation des absences des cliniques où il ou elle est désigné·e (page « Absences : valideurs par clinique »).");
+    if (r.role === "cadre") notes.push("Médecin cadre : exactement les droits d'un·e CDC, plus, si la case « Validateur des absences » est cochée, la validation des absences des cliniques où il ou elle est désigné·e (page « Validation des absences »).");
     if (["assistant", "nurse", "pharmacist", "direction", "admin"].includes(r.role)) notes.push("Rattaché·e à la clinique Administration pour les absences (seuls les médecins, CDC et cadres ont des cliniques).");
     if (r.role === "pharmacist") notes.push("Pharmacien·ne : administre aussi les Lettres d'assurance, Limitations LS et Durée de traitement auxquelles il ou elle a accès.");
     if (notes.length) c.append(el("p", "muted am-note", notes.join(" ")));
