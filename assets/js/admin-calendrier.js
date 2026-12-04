@@ -5,7 +5,7 @@
   const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
   const VD = window.OnconicHolidays;
   const $ = (id) => document.getElementById(id);
-  const state = { entries: [], year: new Date().getFullYear(), editing: null, pending: null, view: "list", anchor: null, winLen: 42, sel: null };
+  const state = { loaded: false, org: null, entries: [], year: new Date().getFullYear(), editing: null, pending: null, view: "list", anchor: null, winLen: 42, sel: null };
   const VIEWS = ["list", "week", "month", "window"];
   const LET = { ferie: "F", presence_obligatoire: "P", evenement: "E", vacances_scolaires: "V", calc: "c" };
 
@@ -150,7 +150,7 @@
         const pills = el("span", "ac-pills");
         items.forEach((it) => pills.append(el("span", "ac-ev ac-k-" + it.kind, letterOf(it))));
         cell.append(pills);
-        cell.addEventListener("click", () => { showDay(d, items); renderGridMarks(); });
+        cell.addEventListener("click", () => { showDay(d, items); renderGridMarks(); const box = $("ac-day"); box.scrollIntoView({ block: "nearest" }); box.focus({ preventScroll: true }); });
         if (state.sel === d) shown = [d, items];
       } else {
         const num2 = button(head, "ac-num", () => prefill(d));
@@ -159,6 +159,7 @@
         for (const it of items) {
           const txt = `${letterOf(it)} ${it.label}${it.c && it.c.to_confirm ? " (à confirmer)" : ""}`;
           const ev = it.c ? button(txt, "ac-ev ac-k-" + it.kind + (state.editing === it.c.id ? " ac-editing" : ""), () => startEdit(it.c)) : el("span", "ac-ev ac-k-calc", txt);
+          if (!it.c) ev.setAttribute("aria-label", `${it.label}, férié vaudois`);
           ev.title = describe(it, d);
           if (it.c) ev.setAttribute("aria-label", describe(it, d));
           cell.append(ev);
@@ -168,15 +169,23 @@
       g.append(cell);
     }
     $("ac-cal").replaceChildren(g);
+    if (!by.size && ($("ac-filter-kind").value || $("ac-q").value.trim())) $("ac-cal").append(el("p", "muted", "Aucune entrée pour ces critères."));
     const t = state.view === "week" ? `Semaine du ${fmtCH(from)} au ${fmtCH(to)}` : state.view === "month" ? monthName(from, { month: "long", year: "numeric" }) : `Du ${fmtCH(from)} au ${fmtCH(to)}`;
-    $("ac-ctitle").textContent = t;
+    if ($("ac-ctitle").textContent !== t) $("ac-ctitle").textContent = t;
     if (shown) showDay(shown[0], shown[1]); else $("ac-day").hidden = true;
   }
   const renderGridMarks = () => $("ac-cal").querySelectorAll(".ac-cell[data-day]").forEach((c) => c.classList.toggle("ac-sel", c.dataset.day === state.sel));
   function shift(dir) {
     state.sel = null;
     const a = state.anchor, w = state.view === "week" ? 7 : state.view === "window" && state.winLen < 91 ? 7 : 0;
-    state.anchor = w ? addDays(a, dir * w) : addMonths(state.view === "month" ? a.slice(0, 8) + "01" : a, dir);
+    if (w) state.anchor = addDays(a, dir * w);
+    else if (state.view === "month") state.anchor = addMonths(a.slice(0, 8) + "01", dir);
+    else {
+      // Glissante 3 ou 6 mois : décalage depuis un point d'origine fixe (pas de dérive 31 -> 28), recalé sur le lundi
+      if (!state.org || state.org.cur !== a) state.org = { base: a, off: 0, cur: a };
+      state.org.off += dir;
+      state.anchor = state.org.cur = monday(addMonths(state.org.base, state.org.off));
+    }
     renderList();
   }
   function setView(v) {
@@ -188,11 +197,12 @@
     renderList();
   }
   function renderList() {
+    if (!state.loaded) return; // pas d'affichage avant l'arrivée des données
     const cal = state.view !== "list";
     document.querySelectorAll("#ac-views button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
     $("ac-year-group").hidden = cal;
     $("ac-list-title").hidden = cal; $("ac-list").hidden = cal;
-    $("ac-nav").hidden = !cal; $("ac-cal").hidden = !cal;
+    $("ac-nav").hidden = !cal; $("ac-cal").hidden = !cal; $("ac-legend").hidden = !cal;
     $("ac-winlen-wrap").hidden = state.view !== "window";
     if (cal) { $("ac-list").replaceChildren(); drawCal(); } else { $("ac-day").hidden = true; drawList(); }
   }
@@ -202,6 +212,7 @@
     const { data, error } = await sb.rpc("admin_calendar_list");
     if (error) { say("Chargement impossible : " + errText(error), "error"); return; }
     state.entries = data || [];
+    state.loaded = true;
     renderList();
   }
   async function loadLog() {
@@ -293,6 +304,10 @@
     if (error) return say("Refusé : " + errText(error), "error");
     say(p.id ? "Entrée modifiée." : "Entrée ajoutée.", "ok");
     state.year = Number(p.start.slice(0, 4)) || state.year;
+    if (state.view !== "list") {
+      const [from, to] = range();
+      if (p.start < from || p.start > to) { state.anchor = state.view === "window" ? monday(p.start) : p.start; state.sel = null; }
+    }
     resetForm();
     await reload();
   }
@@ -361,8 +376,9 @@
     $("ac-cprev").addEventListener("click", () => shift(-1));
     $("ac-cnext").addEventListener("click", () => shift(1));
     $("ac-ctoday").addEventListener("click", () => { state.sel = null; state.anchor = state.view === "window" ? monday(todayIso()) : todayIso(); renderList(); });
-    $("ac-winlen").addEventListener("change", () => { state.winLen = Number($("ac-winlen").value); state.sel = null; renderList(); });
-    mobile.addEventListener("change", () => { if (state.view !== "list") renderList(); });
+    $("ac-winlen").addEventListener("change", () => { state.winLen = Number($("ac-winlen").value); state.sel = null; state.anchor = monday(state.anchor); renderList(); });
+    const onMobile = () => { if (state.view !== "list") renderList(); };
+    try { if (mobile.addEventListener) mobile.addEventListener("change", onMobile); else mobile.addListener(onMobile); } catch (x) { /* navigateur ancien */ }
     setView(VIEWS.includes(v) ? v : "list");
     help();
     return reload();

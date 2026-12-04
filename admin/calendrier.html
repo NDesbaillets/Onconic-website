@@ -16,14 +16,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/css/onconic.css?v=20261128b">
-  <link rel="stylesheet" href="/assets/css/admin-calendrier.css?v=20261204b">
+  <link rel="stylesheet" href="/assets/css/admin-calendrier.css?v=20261204c">
   <link rel="stylesheet" href="/assets/css/admin-nav.css?v=20261204a">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="/assets/js/admin-nav.js?v=20261204a" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/vd-holidays.js?v=20261128c"></script>
-  <script src="/assets/js/admin-calendrier.js?v=20261204b" defer></script>
+  <script src="/assets/js/admin-calendrier.js?v=20261204c" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -112,6 +112,14 @@
             </label>
           </div>
           <div id="ac-cal" hidden></div>
+          <ul class="ac-legend" id="ac-legend" aria-label="Légende" hidden>
+            <li><span class="ac-ev ac-k-ferie" aria-hidden="true">F</span> Férié ajouté</li>
+            <li><span class="ac-ev ac-k-presence_obligatoire" aria-hidden="true">P</span> Présence obligatoire</li>
+            <li><span class="ac-ev ac-k-evenement" aria-hidden="true">E</span> Événement</li>
+            <li><span class="ac-ev ac-k-vacances_scolaires" aria-hidden="true">V</span> Vacances scolaires</li>
+            <li><span class="ac-ev ac-k-vacances_scolaires" aria-hidden="true">V?</span> À confirmer</li>
+            <li><span class="ac-ev ac-k-calc" aria-hidden="true">c</span> Férié vaudois (calculé)</li>
+          </ul>
           <div class="card ac-day" id="ac-day" tabindex="-1" hidden></div>
 
           <h2 id="ac-list-title">Entrées de l'année</h2>

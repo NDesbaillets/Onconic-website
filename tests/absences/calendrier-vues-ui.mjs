@@ -31,7 +31,7 @@ const rpc = async (name, args) => {
   const ok = (data) => ({ data, error: null });
   switch (name) {
     case 'current_role_name': return ok('direction');
-    case 'admin_calendar_list': return ok(JSON.parse(JSON.stringify(entries)));
+    case 'admin_calendar_list': if (window.__slow) await new Promise((r) => setTimeout(r, 800)); return ok(JSON.parse(JSON.stringify(entries)));
     case 'admin_calendar_log_list': return ok([]);
     case 'admin_calendar_sync_status': return ok({ last_run: null });
     default: return ok(null);
@@ -43,16 +43,17 @@ window.supabase = { createClient: () => ({
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const errors = [];
-async function open(viewport = { width: 1280, height: 900 }) {
+async function open(viewport = { width: 1280, height: 900 }, extra = '', pre = null) {
   const ctx = await browser.newContext({ viewport });
   await ctx.clock.setFixedTime(new Date('2026-11-18T10:00:00'));
-  await ctx.addInitScript(MOCK);
+  await ctx.addInitScript(MOCK + extra);
   await ctx.route('**/*', (r) => (r.request().url().startsWith(BASE) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.goto(BASE + '/admin/calendrier.html');
   await page.locator('#ac-tool').waitFor({ state: 'visible' });
+  if (pre) await pre(page);
   await page.locator('#ac-list .ac-item').first().waitFor();
   return page;
 }
@@ -75,6 +76,7 @@ try {
     assert.equal(await p.locator('#ac-year').isVisible(), v === 'list');
     assert.equal(await p.locator('#ac-nav').isVisible(), v !== 'list');
     assert.equal(await p.locator('#ac-winlen').isVisible(), v === 'window');
+    assert.equal(await p.locator('#ac-legend').isVisible(), v !== 'list');
   }
   await view(p, 'month');
   await p.reload(); await p.locator('#ac-cal .ac-grid').waitFor();
@@ -97,6 +99,7 @@ try {
   assert.match(await noel.innerText(), /Noël/);
   assert.equal(await noel.locator('button.ac-k-calc').count(), 0, 'férié calculé non cliquable');
   assert.equal(await noel.locator('.ac-k-calc').count(), 1);
+  assert.match(await noel.locator('.ac-k-calc').getAttribute('aria-label'), /férié vaudois/);
   assert.match(await cell(p, '2026-12-24').innerText(), /à confirmer/, 'vacances importées : marqueur textuel');
   assert.match(await cell(p, '2026-12-24').locator('button.ac-ev').first().innerText(), /^V\?/);
   await p.click('#ac-ctoday');
@@ -113,6 +116,12 @@ try {
   assert.match(await title(p), /décembre 2026/);
   assert.match(await cell(p, '2026-12-26').innerText(), /Vacances scolaires/, 'multi-jours continu');
   await p.click('#ac-ctoday');
+  for (let i = 0; i < 4; i++) await p.click('#ac-cnext');
+  assert.match(await title(p), /mars 2027/);
+  assert.match(await cell(p, '2027-03-29').innerText(), /Lundi de Pâques/, 'férié calculé d\'une autre année');
+  await p.click('#ac-ctoday');
+  assert.equal(await p.locator('#ac-legend li').count(), 6, 'légende');
+  assert.match(await p.locator('#ac-legend').innerText(), /Présence obligatoire[\s\S]*à confirmer[\s\S]*calculé/i);
   ok('mois : entrée multi-jours sur chaque jour couvert, jours hors mois estompés');
 
   // ===== Glissante =====
@@ -121,6 +130,9 @@ try {
   for (const n of [28, 42, 91, 182]) {
     await p.selectOption('#ac-winlen', String(n));
     assert.equal(await p.locator('#ac-cal .ac-cell[data-day]').count(), n, `${n} jours`);
+    const last = new Date(Date.UTC(2026, 10, 16 + n - 1)).toISOString().slice(0, 10), after = new Date(Date.UTC(2026, 10, 16 + n)).toISOString().slice(0, 10);
+    assert.equal(await cell(p, last).count(), 1, `${n} : dernier jour`);
+    assert.equal(await cell(p, after).count(), 0, `${n} : rien après la fenêtre`);
   }
   await p.selectOption('#ac-winlen', '42');
   assert.match(await title(p), /Du 16\.11\.2026 au 27\.12\.2026/);
@@ -132,8 +144,23 @@ try {
   assert.match(await title(p), /Du 16\.11\.2026/);
   await p.selectOption('#ac-winlen', '91');
   await p.click('#ac-cnext');
-  assert.match(await title(p), /Du 16\.12\.2026/, 'décalage d\'un mois');
+  assert.match(await title(p), /Du 14\.12\.2026/, 'décalage d\'un mois, recalé sur le lundi');
   await p.click('#ac-ctoday');
+  // fin de mois : pas de dérive 31 -> 28, retour au point de départ
+  for (const n of ['91', '182']) {
+    await view(p, 'week'); await p.click('#ac-ctoday'); await p.click('#ac-cnext'); await p.click('#ac-cnext');
+    await view(p, 'window'); await p.selectOption('#ac-winlen', n);
+    const t0 = await title(p);
+    assert.match(t0, /Du 30\.11\.2026/);
+    await p.click('#ac-cprev'); const t1 = await title(p);
+    await p.click('#ac-cprev'); await p.click('#ac-cnext');
+    assert.equal(await title(p), t1, `${n} : aller-retour`);
+    await p.click('#ac-cnext');
+    assert.equal(await title(p), t0, `${n} : retour au départ`);
+    await p.click('#ac-cnext'); await p.click('#ac-cnext'); await p.click('#ac-cprev'); await p.click('#ac-cprev');
+    assert.equal(await title(p), t0, `${n} : deux mois puis retour`);
+  }
+  await p.selectOption('#ac-winlen', '42'); await p.click('#ac-ctoday');
   ok('glissante : durées 28, 42, 91, 182, navigation et Aujourd\'hui');
 
   // ===== Clics, filtres =====
@@ -154,7 +181,18 @@ try {
   await p.fill('#ac-q', 'seminaire');
   assert.doesNotMatch(await p.locator('#ac-cal').innerText(), /Pont fictif/);
   assert.match(await p.locator('#ac-cal').innerText(), /Séminaire/);
+  await p.fill('#ac-q', 'zzz');
+  assert.match(await p.locator('#ac-cal').innerText(), /Aucune entrée pour ces critères\./);
   await p.fill('#ac-q', '');
+  assert.doesNotMatch(await p.locator('#ac-cal').innerText(), /Aucune entrée/);
+  // enregistrement d'une entrée hors période : l'affichage suit
+  await p.selectOption('#ac-kind', 'evenement'); await p.fill('#ac-label', 'Test fictif'); await p.fill('#ac-start', '2027-02-10'); await p.fill('#ac-end', '2027-02-10');
+  await p.click('#ac-save');
+  await p.waitForFunction(() => /février 2027/.test(document.getElementById('ac-ctitle').textContent));
+  await view(p, 'window'); await p.click('#ac-ctoday');
+  await p.fill('#ac-label', 'Test fictif'); await p.fill('#ac-start', '2027-05-05'); await p.fill('#ac-end', '2027-05-05');
+  await p.click('#ac-save');
+  await p.waitForFunction(() => /Du 03\.05\.2027/.test(document.getElementById('ac-ctitle').textContent));
   ok('clic sur une entrée : édition ; clic sur un jour vide : dates préremplies ; filtres');
   await p.context().close();
 
@@ -166,12 +204,26 @@ try {
   assert.equal(await c24.locator('.ac-ev').first().innerText(), 'P', 'pastille de lettre');
   assert.equal((await c24.boundingBox()).height >= 44, true, 'cible d\'au moins 44 px');
   await c24.click();
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'ac-day', 'panneau du jour focalisé');
   assert.match(await p.locator('#ac-day').innerText(), /Séminaire fictif/);
   await p.locator('#ac-day').getByRole('button', { name: 'Modifier' }).click();
   assert.equal(await p.inputValue('#ac-label'), 'Séminaire fictif');
   await shot(p, 'calendrier-vues-mobile');
   await p.context().close();
   ok('390 px : pas de débordement, pastilles, panneau du jour, modification');
+
+  // ===== Robustesse : stockage en exception, matchMedia ancien, pas d'état vide transitoire =====
+  p = await open(undefined, `Storage.prototype.getItem = () => { throw new Error('stockage refusé'); };`);
+  assert.equal(await p.getAttribute('#ac-views button[data-view="list"]', 'aria-pressed'), 'true');
+  await view(p, 'month'); await p.locator('#ac-cal .ac-grid').waitFor();
+  await p.context().close();
+  p = await open({ width: 390, height: 800 }, `const mm = window.matchMedia.bind(window); window.matchMedia = (q) => { const r = mm(q); return { get matches() { return r.matches; }, addListener() { window.__legacyListener = true; } }; };`);
+  assert.equal(await p.evaluate(() => window.__legacyListener), true, 'addListener utilisé');
+  await view(p, 'month'); await p.locator('#ac-cal .ac-grid').waitFor();
+  await p.context().close();
+  p = await open(undefined, 'window.__slow = true;', async (pg) => assert.doesNotMatch(await pg.locator('#ac-list').innerText(), /Aucune entrée/, 'pas d\'état vide avant les données'));
+  await p.context().close();
+  ok('localStorage en exception, matchMedia sans addEventListener, pas de « Aucune entrée » transitoire');
 } finally { await browser.close(); server.close(); }
 if (errors.length) { console.error('Erreurs de page :\n' + errors.join('\n')); process.exit(1); }
 console.log('Vues du calendrier : tout est passé.');
