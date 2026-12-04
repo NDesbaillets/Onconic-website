@@ -1090,9 +1090,11 @@ input[type="file"]::file-selector-button:hover { background: var(--mist); }
   .ab-tab { white-space: nowrap; }
 }
 /* Bandeau d'action et bouton de nouvelle demande */
-.ab-alerts { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
+.ab-alerts { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
 .ab-alerts:empty, #ab-top:empty { display: none; }
-.ab-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--amber-500); border-left: 6px solid var(--amber-500); background: var(--amber-50); }
+.ab-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); border: 1px solid var(--amber-500); border-left: 4px solid var(--amber-500); background: var(--amber-50); font-size: .9rem; }
+.ab-alert .btn { min-height: 32px; padding: 2px var(--space-3); font-size: .85rem; }
+@media (max-width: 700px), (pointer: coarse) { .ab-alert .btn { min-height: 44px; } }
 .ab-newbar { display: flex; justify-content: flex-end; margin: var(--space-3) 0; }
 .ab-new[hidden] { display: none; }
 .ab .help { margin: 0 0 var(--space-3); border-bottom: 1px dashed var(--navy-100); }
