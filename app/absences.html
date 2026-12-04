@@ -15,7 +15,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="/assets/css/onconic.css?v=20261204c">
+  <link rel="stylesheet" href="/assets/css/onconic.css?v=20261204d">
   <link rel="stylesheet" href="/assets/css/dialog.css?v=20261204a">
   <link rel="stylesheet" href="/assets/css/circuit.css?v=20261204d">
   <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
@@ -26,7 +26,7 @@
   <script src="/assets/js/name-sort.js?v=20261128b" defer></script>
   <script src="/assets/js/vd-holidays.js?v=20261128c"></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
-  <script src="/assets/js/absences.js?v=20261204e" defer></script>
+  <script src="/assets/js/absences.js?v=20261204f" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -52,9 +52,13 @@
         <p class="form-msg" id="ug-status" role="status">Chargement…</p>
 
         <div id="ab-tool" hidden>
-          <form class="card ab-new" id="ab-form" novalidate>
+          <div class="ab-alerts" id="ab-alerts" role="status" aria-live="polite"></div>
+          <div class="ab-newbar"><button class="btn" type="button" id="ab-new-btn" aria-expanded="false" aria-controls="ab-form">Nouvelle demande d'absence</button></div>
+          <form class="card ab-new" id="ab-form" novalidate hidden>
             <h2>Demander une absence</h2>
-            <p class="muted ab-flow">« Demander l'absence » ouvre une fenêtre qui indique qui sera prévenu ; rien n'est envoyé aux validateurs avant votre confirmation. « Enregistrer en brouillon » garde la demande sans l'envoyer, pour en ajouter d'autres et tout envoyer ensemble.</p>
+            <details class="help"><summary>Comment ça marche</summary>
+              <p class="muted ab-flow">« Demander l'absence » ouvre une fenêtre qui indique qui sera prévenu ; rien n'est envoyé aux validateurs avant votre confirmation. « Enregistrer en brouillon » garde la demande sans l'envoyer, pour en ajouter d'autres et tout envoyer ensemble.</p>
+            </details>
             <label class="ab-for" id="ab-for-wrap" hidden>Demande pour
               <select id="ab-for"></select>
             </label>
@@ -88,14 +92,21 @@
           </div>
 
           <div class="ab-tabs" role="tablist" aria-label="Sections">
-            <button class="ab-tab" id="ab-t-plan" role="tab" aria-selected="true" aria-controls="ab-p-plan" type="button">Planning</button>
-            <button class="ab-tab" id="ab-t-mine" role="tab" aria-selected="false" aria-controls="ab-p-mine" type="button">Mes absences</button>
-            <button class="ab-tab" id="ab-t-todo" role="tab" aria-selected="false" aria-controls="ab-p-todo" type="button" hidden>À valider <span class="ab-count" id="ab-todo-n"></span></button>
-            <button class="ab-tab" id="ab-t-agenda" role="tab" aria-selected="false" aria-controls="ab-p-agenda" type="button" hidden>Blocage Ultragenda <span class="ab-count" id="ab-agenda-n"></span></button>
-            <button class="ab-tab" id="ab-t-track" role="tab" aria-selected="false" aria-controls="ab-p-track" type="button" hidden>Suivi</button>
-            <button class="ab-tab" id="ab-t-hist" role="tab" aria-selected="false" aria-controls="ab-p-hist" type="button" hidden>Historique</button>
-            <button class="ab-tab" id="ab-t-dir" role="tab" aria-selected="false" aria-controls="ab-p-dir" type="button" hidden>Direction</button>
-            <button class="ab-tab" id="ab-t-exp" role="tab" aria-selected="false" aria-controls="ab-p-exp" type="button" hidden>Export</button>
+            <div class="ab-grp" role="presentation">
+              <button class="ab-tab" id="ab-t-plan" role="tab" aria-selected="true" aria-controls="ab-p-plan" type="button">Planning</button>
+              <button class="ab-tab" id="ab-t-mine" role="tab" aria-selected="false" aria-controls="ab-p-mine" type="button">Mes absences</button>
+            </div>
+            <div class="ab-grp ab-grp-todo" role="presentation">
+              <span class="ab-grp-lbl" aria-hidden="true">À traiter</span>
+              <button class="ab-tab" id="ab-t-todo" role="tab" aria-selected="false" aria-controls="ab-p-todo" type="button" hidden>À valider <span class="ab-count" id="ab-todo-n"></span></button>
+              <button class="ab-tab" id="ab-t-agenda" role="tab" aria-selected="false" aria-controls="ab-p-agenda" type="button" hidden>Blocage Ultragenda <span class="ab-count" id="ab-agenda-n"></span></button>
+            </div>
+            <div class="ab-grp ab-grp-mgmt" role="presentation">
+              <button class="ab-tab" id="ab-t-track" role="tab" aria-selected="false" aria-controls="ab-p-track" type="button" hidden>Suivi</button>
+              <button class="ab-tab" id="ab-t-hist" role="tab" aria-selected="false" aria-controls="ab-p-hist" type="button" hidden>Historique</button>
+              <button class="ab-tab" id="ab-t-dir" role="tab" aria-selected="false" aria-controls="ab-p-dir" type="button" hidden>Direction</button>
+              <button class="ab-tab" id="ab-t-exp" role="tab" aria-selected="false" aria-controls="ab-p-exp" type="button" hidden>Export</button>
+            </div>
           </div>
 
           <section id="ab-p-plan" role="tabpanel" aria-labelledby="ab-t-plan">
@@ -183,7 +194,7 @@
             </div>
 
             <div class="card ab-detail" id="ab-detail" hidden aria-live="polite"></div>
-            <p class="muted ab-note-line">Week-ends et jours fériés en gris. Le décompte des jours ouvrables exclut les week-ends et les fériés vaudois. La première ligne reprend les fériés, les vacances scolaires vaudoises et les événements importants saisis par l'administrateur.</p>
+            <details class="help"><summary>Légende et décompte</summary><p class="muted ab-note-line">Week-ends et jours fériés en gris. Le décompte des jours ouvrables exclut les week-ends et les fériés vaudois. La première ligne reprend les fériés, les vacances scolaires vaudoises et les événements importants saisis par l'administrateur.</p></details>
             <p class="muted ab-circuit-link" id="ab-circuit-link" hidden><a href="/admin/circuit-absences.html">Voir le circuit de validation</a></p>
           </section>
 
@@ -234,7 +245,8 @@
           </section>
           <section id="ab-p-agenda" role="tabpanel" aria-labelledby="ab-t-agenda" hidden>
             <h2>Blocage Ultragenda</h2>
-            <p class="muted">Absences de médecins validées, modifiées ou annulées : plages à bloquer ou à débloquer dans l'agenda de consultation (Ultragenda). Cochez la case une fois l'agenda à jour ; le médecin en est informé. Les motifs ne sont pas affichés.</p>
+            <p class="muted">Absences de médecins validées, modifiées ou annulées : plages à bloquer ou à débloquer dans l'agenda de consultation (Ultragenda).</p>
+            <details class="help"><summary>Comment ça marche</summary><p class="muted">Cochez la case une fois l'agenda à jour ; le médecin en est informé. Les motifs ne sont pas affichés.</p></details>
             <div class="ab-ag-filters" role="group" aria-label="Filtre des tâches">
               <button class="btn btn-outline" type="button" data-agf="todo" aria-pressed="true">À faire</button>
               <button class="btn btn-outline" type="button" data-agf="done" aria-pressed="false">Faites</button>
@@ -318,12 +330,12 @@
               </div>
               <p class="form-msg" id="ab-exp-msg" role="status" aria-live="polite"></p>
             </form>
-            <p class="muted">Un seul fichier Excel, en cinq onglets. <strong>Planning</strong> : grille calendaire au format du tableur des cliniques, un bloc par mois, une section par clinique avec tout l'effectif (même sans absence), une colonne par jour ; absences validées en couleur franche, demandes en cours de validation en teinte claire avec « ? » ; week-ends et fériés vaudois grisés. <strong>Absences</strong> : une ligne par absence avec son état, les validateurs et leurs horodatages. <strong>Synthèse</strong> : par personne, demandes acceptées (jours ouvrables), en attente, refusées et annulées. <strong>Décisions</strong> : le journal des décisions. <strong>Légende</strong> : couleurs, périmètre et fenêtre. Les demandes refusées ne figurent plus dans les listes actives 14 jours après le refus, mais restent dans l'export et dans l'historique, et leur décision reste dans le journal. La première colonne de l'onglet Absences est le numéro de la demande.</p>
+            <details class="help"><summary>Comment ça marche</summary><p class="muted">Un seul fichier Excel, en cinq onglets. <strong>Planning</strong> : grille calendaire au format du tableur des cliniques, un bloc par mois, une section par clinique avec tout l'effectif (même sans absence), une colonne par jour ; absences validées en couleur franche, demandes en cours de validation en teinte claire avec « ? » ; week-ends et fériés vaudois grisés. <strong>Absences</strong> : une ligne par absence avec son état, les validateurs et leurs horodatages. <strong>Synthèse</strong> : par personne, demandes acceptées (jours ouvrables), en attente, refusées et annulées. <strong>Décisions</strong> : le journal des décisions. <strong>Légende</strong> : couleurs, périmètre et fenêtre. Les demandes refusées ne figurent plus dans les listes actives 14 jours après le refus, mais restent dans l'export et dans l'historique, et leur décision reste dans le journal. La première colonne de l'onglet Absences est le numéro de la demande.</p></details>
           </section>
 
           <section id="ab-p-dir" role="tabpanel" aria-labelledby="ab-t-dir" hidden>
             <h2>Absence au nom d'un membre</h2>
-            <p class="muted">Saisie directe par la direction, pour la visualisation et la planification : aucune validation, aucun formulaire PDF. Le membre concerné est prévenu par e-mail (pas pour vos propres absences). Pour modifier ou annuler une absence, choisissez le membre dans « Résumé de » (onglet Mes absences) : les boutons apparaissent sur chaque absence.</p>
+            <details class="help"><summary>Comment ça marche</summary><p class="muted">Saisie directe par la direction, pour la visualisation et la planification : aucune validation, aucun formulaire PDF. Le membre concerné est prévenu par e-mail (pas pour vos propres absences). Pour modifier ou annuler une absence, choisissez le membre dans « Résumé de » (onglet Mes absences) : les boutons apparaissent sur chaque absence.</p></details>
             <form class="card ab-new" id="ab-dir-form" novalidate>
               <div class="ab-dir-sort" id="ab-dir-sort-slot"></div>
               <div class="ab-fields">

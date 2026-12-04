@@ -295,6 +295,7 @@ try {
   ok('planning : férié ajouté grisé et lettre F, présence obligatoire lettre P, légende et détail');
 
   // Formulaire : 16 au 20.11.2026 = cinq jours moins le férié du 20
+  await p.locator('#ab-new-btn').click(); // le formulaire est replié par défaut
   await p.fill('#ab-start', '2026-11-16'); await p.fill('#ab-end', '2026-11-20');
   assert.match(await p.locator('#ab-days').innerText(), /^4 jours ouvrables/);
   assert.equal(await p.locator('#ab-presence .ab-presence').count(), 0, 'aucune présence obligatoire sur cette période');

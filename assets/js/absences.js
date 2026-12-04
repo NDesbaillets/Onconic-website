@@ -194,9 +194,24 @@
     return out;
   }
   const loadMonth = () => loadRange(monthStart(state.month.y, state.month.m), monthEnd(state.month.y, state.month.m));
+  // Bandeau « À traiter » : une carte par flux, seulement si n > 0 et si l'onglet correspondant est visible pour l'utilisateur.
+  const alerts = { todo: 0, agenda: 0 };
+  function renderAlerts() {
+    const box = $("ab-alerts");
+    box.replaceChildren();
+    [["todo", (n) => `${plur(n, "demande d'absence", "demandes d'absence")} à valider`], ["agenda", (n) => `${plur(n, "blocage Ultragenda", "blocages Ultragenda")} à faire`]].forEach(([tab, label]) => {
+      if (!alerts[tab] || $("ab-t-" + tab).hidden) return;
+      const card = el("div", "card ab-alert"), btn = el("button", "btn", "Ouvrir");
+      btn.type = "button";
+      btn.addEventListener("click", () => setTab(tab));
+      card.append(el("strong", null, label(alerts[tab])), btn);
+      box.append(card);
+    });
+  }
   async function refreshPending() {
     const { data } = await sb.rpc("absence_pending_count");
     const n = Number(data) || 0;
+    alerts.todo = n; renderAlerts();
     $("ab-todo-n").textContent = n ? String(n) : "";
     $("ab-t-todo").setAttribute("aria-label", n ? `À valider, ${plur(n, "demande", "demandes")}` : "À valider");
   }
@@ -775,6 +790,11 @@
   }
 
   // ----- Demande d'absence -----
+  function toggleForm(open, focus) {
+    $("ab-form").hidden = !open;
+    $("ab-new-btn").setAttribute("aria-expanded", String(open));
+    if (open && focus) $("ab-kind").focus({ preventScroll: true });
+  }
   function updateDays() {
     const a = $("ab-start").value, b = $("ab-end").value;
     $("ab-days").textContent = a && b && b >= a ? `${plur(workdays(a, b), "jour ouvrable", "jours ouvrables")} (hors week-ends et fériés vaudois), ${plur((pd(b) - pd(a)) / 864e5 + 1, "jour calendaire", "jours calendaires")}` : "";
@@ -807,13 +827,14 @@
         await loadDrafts();
         await openSend((data.conflicts || []).concat(sd.pending || []), target);
         sd.pending = [];
+        toggleForm(false);
       } else {
         sd.pending = (data.conflicts || []).concat(sd.pending || []);
         $("ab-start").value = ""; $("ab-end").value = ""; updateDays();
         await loadDrafts();
         say(msg, `Demande du ${period(start, end)} enregistrée en brouillon. Ajoutez-en une autre ou envoyez-les ensemble depuis le bandeau ci-dessous.`, "ok");
         const w = warnBox(data.conflicts || [], "Attention : trop d'absences en même temps");
-        if (w) warn.append(w);
+        if (w) warn.append(w); else toggleForm(false); // les avertissements restent visibles dans le formulaire
       }
     } finally { btns.forEach((b) => (b.disabled = false)); }
   }
@@ -824,6 +845,7 @@
     $("sd").close();
     $("ab-start").value = ""; $("ab-end").value = ""; $("ab-note").value = ""; updateDays();
     say($("ab-msg"), "Votre demande est gardée en brouillon. Saisissez la suivante, puis « Demander l'absence » pour tout envoyer ensemble.", "ok");
+    toggleForm(true);
     $("ab-form").scrollIntoView({ behavior: "smooth", block: "start" });
     $("ab-start").focus({ preventScroll: true });
   }
@@ -2357,6 +2379,7 @@
     if (!state.agendaCtx || !state.agendaCtx.tab) return;
     const { data } = await sb.rpc("absence_agenda_pending_count");
     $("ab-agenda-n").textContent = data ? String(data) : "";
+    alerts.agenda = Number(data) || 0; renderAlerts();
   }
   function agendaEntries(title, list) {
     const box = el("div");
@@ -2545,6 +2568,7 @@
     const today = todayIso();
     $("ab-start").min = $("ab-end").min = today.slice(0, 4) + "-01-01";
     $("ab-form").addEventListener("submit", submitRequest);
+    $("ab-new-btn").addEventListener("click", () => toggleForm($("ab-form").hidden, true));
     ["ab-start", "ab-end", "ab-kind"].forEach((id) => $(id).addEventListener("change", updateDays));
     $("ab-start").addEventListener("change", () => { if (!$("ab-end").value || $("ab-end").value < $("ab-start").value) $("ab-end").value = $("ab-start").value; updateDays(); });
     if (!ctx.clinics.length && ctx.role !== "admin") {
