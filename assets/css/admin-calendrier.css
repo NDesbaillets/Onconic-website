@@ -30,7 +30,7 @@
 @media (max-width: 900px) { .ac-form { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 520px) { .ac-form { grid-template-columns: 1fr; } }
 
-/* Vues calendrier : semaine, mois, fenêtre glissante (aucun défilement horizontal) */
+/* Vues calendrier : mois, fenêtre glissante (aucun défilement horizontal) */
 .ac-views { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ac-views .btn { min-height: 44px; }
 .ac-views .btn[aria-pressed="true"] { background: var(--navy-800); color: var(--white); border-color: var(--navy-800); }

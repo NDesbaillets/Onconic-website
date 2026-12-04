@@ -6,7 +6,7 @@
   const VD = window.OnconicHolidays;
   const $ = (id) => document.getElementById(id);
   const state = { loaded: false, org: null, entries: [], year: new Date().getFullYear(), editing: null, pending: null, view: "list", anchor: null, winLen: 42, sel: null };
-  const VIEWS = ["list", "week", "month", "window"];
+  const VIEWS = ["list", "month", "window"];
   const LET = { ferie: "F", presence_obligatoire: "P", evenement: "E", vacances_scolaires: "V", calc: "c" };
 
   const KIND = { ferie: "Férié ajouté", presence_obligatoire: "Présence obligatoire", evenement: "Événement", vacances_scolaires: "Vacances scolaires", calc: "Férié vaudois (calculé)" };
@@ -80,7 +80,7 @@
     }
   }
 
-  // ----- Vues calendrier (semaine, mois, fenêtre glissante) : lecture de state.entries, tout le calendrier est déjà chargé -----
+  // ----- Vues calendrier (mois, fenêtre glissante) : lecture de state.entries, tout le calendrier est déjà chargé -----
   const pd = (d) => new Date(d + "T00:00:00Z");
   const iso = (d) => d.toISOString().slice(0, 10);
   const addDays = (d, n) => { const x = pd(d); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
@@ -94,7 +94,6 @@
   // Période affichée : [from, to] selon la vue
   function range() {
     const a = state.anchor;
-    if (state.view === "week") { const f = monday(a); return [f, addDays(f, 6)]; }
     if (state.view === "month") { const f = a.slice(0, 8) + "01"; return [f, addDays(addMonths(f, 1), -1)]; }
     return [a, addDays(a, state.winLen - 1)];
   }
@@ -170,14 +169,14 @@
     }
     $("ac-cal").replaceChildren(g);
     if (!by.size && ($("ac-filter-kind").value || $("ac-q").value.trim())) $("ac-cal").append(el("p", "muted", "Aucune entrée pour ces critères."));
-    const t = state.view === "week" ? `Semaine du ${fmtCH(from)} au ${fmtCH(to)}` : state.view === "month" ? monthName(from, { month: "long", year: "numeric" }) : `Du ${fmtCH(from)} au ${fmtCH(to)}`;
+    const t = state.view === "month" ? monthName(from, { month: "long", year: "numeric" }) : `Du ${fmtCH(from)} au ${fmtCH(to)}`;
     if ($("ac-ctitle").textContent !== t) $("ac-ctitle").textContent = t;
     if (shown) showDay(shown[0], shown[1]); else $("ac-day").hidden = true;
   }
   const renderGridMarks = () => $("ac-cal").querySelectorAll(".ac-cell[data-day]").forEach((c) => c.classList.toggle("ac-sel", c.dataset.day === state.sel));
   function shift(dir) {
     state.sel = null;
-    const a = state.anchor, w = state.view === "week" ? 7 : state.view === "window" && state.winLen < 91 ? 7 : 0;
+    const a = state.anchor, w = state.view === "window" && state.winLen < 91 ? 7 : 0;
     if (w) state.anchor = addDays(a, dir * w);
     else if (state.view === "month") state.anchor = addMonths(a.slice(0, 8) + "01", dir);
     else {

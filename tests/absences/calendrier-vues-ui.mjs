@@ -1,4 +1,4 @@
-// Calendrier de la direction : vues Liste, Semaine, Mois et Glissante (admin/calendrier.html).
+// Calendrier de la direction : vues Liste, Mois et Glissante (admin/calendrier.html).
 // Serveur statique et réponses simulées (aucune base distante, données fictives). Nécessite Playwright :
 //   NODE_PATH=/opt/node-tools/node_modules node tests/absences/calendrier-vues-ui.mjs      (captures : SHOTS_DIR=/dossier)
 import http from 'node:http';
@@ -68,7 +68,7 @@ try {
   // ===== Bascule des vues et mémorisation =====
   assert.equal(await p.locator('#ac-views button[aria-pressed="true"]').innerText(), 'Liste', 'Liste par défaut');
   assert.equal(await p.locator('#ac-nav').isVisible(), false);
-  for (const [v, lab] of [['week', 'Semaine'], ['month', 'Mois'], ['window', 'Glissante'], ['list', 'Liste']]) {
+  for (const [v, lab] of [['month', 'Mois'], ['window', 'Glissante'], ['list', 'Liste']]) {
     await view(p, v);
     assert.equal(await p.locator('#ac-views button[aria-pressed="true"]').innerText(), lab);
     assert.equal(await p.locator('#ac-list').isVisible(), v === 'list');
@@ -84,27 +84,11 @@ try {
   assert.equal(await p.evaluate(() => localStorage.getItem('onconic-ac-view')), 'month');
   await p.evaluate(() => localStorage.setItem('onconic-ac-view', 'n-importe-quoi')); await p.reload(); await p.locator('#ac-list .ac-item').first().waitFor();
   assert.equal(await p.getAttribute('#ac-views button[data-view="list"]', 'aria-pressed'), 'true', 'valeur invalide : retour à la liste');
-  ok('4 vues, Liste par défaut, choix mémorisé et validé');
-
-  // ===== Semaine =====
-  await view(p, 'week');
-  assert.match(await title(p), /Semaine du 16\.11\.2026 au 22\.11\.2026/);
-  assert.equal(await p.locator('#ac-cal .ac-wd').count(), 7);
-  assert.equal(await p.locator('#ac-cal .ac-cell').count(), 7);
-  assert.match(await cell(p, '2026-11-20').innerText(), /Pont fictif/);
-  assert.match(await cell(p, '2026-11-18').getAttribute('class'), /ac-today/);
-  for (let i = 0; i < 5; i++) await p.click('#ac-cnext');
-  assert.match(await title(p), /Semaine du 21\.12\.2026 au 27\.12\.2026/);
-  const noel = cell(p, '2026-12-25');
-  assert.match(await noel.innerText(), /Noël/);
-  assert.equal(await noel.locator('button.ac-k-calc').count(), 0, 'férié calculé non cliquable');
-  assert.equal(await noel.locator('.ac-k-calc').count(), 1);
-  assert.match(await noel.locator('.ac-k-calc').getAttribute('aria-label'), /férié vaudois/);
-  assert.match(await cell(p, '2026-12-24').innerText(), /à confirmer/, 'vacances importées : marqueur textuel');
-  assert.match(await cell(p, '2026-12-24').locator('button.ac-ev').first().innerText(), /^V\?/);
-  await p.click('#ac-ctoday');
-  assert.match(await title(p), /16\.11\.2026/);
-  ok('semaine : 7 colonnes, férié calculé non cliquable, à confirmer, aujourd\'hui');
+  // une valeur « week » mémorisée avant le retrait de la vue Semaine retombe sur la Liste
+  await p.evaluate(() => localStorage.setItem('onconic-ac-view', 'week')); await p.reload(); await p.locator('#ac-list .ac-item').first().waitFor();
+  assert.equal(await p.getAttribute('#ac-views button[data-view="list"]', 'aria-pressed'), 'true', 'week mémorisé : retour à la liste');
+  assert.equal(await p.locator('#ac-views button[data-view="week"]').count(), 0, 'pas de bouton Semaine');
+  ok('3 vues, Liste par défaut, choix mémorisé et validé, « week » mémorisé ramené à la Liste');
 
   // ===== Mois =====
   await view(p, 'month');
@@ -127,6 +111,7 @@ try {
   // ===== Glissante =====
   await view(p, 'window');
   assert.equal(await p.inputValue('#ac-winlen'), '42');
+  assert.match(await title(p), /Du 16\.11\.2026 au 27\.12\.2026/, 'glissante : fenêtre calculée sans le code Semaine');
   for (const n of [28, 42, 91, 182]) {
     await p.selectOption('#ac-winlen', String(n));
     assert.equal(await p.locator('#ac-cal .ac-cell[data-day]').count(), n, `${n} jours`);
@@ -148,7 +133,7 @@ try {
   await p.click('#ac-ctoday');
   // fin de mois : pas de dérive 31 -> 28, retour au point de départ
   for (const n of ['91', '182']) {
-    await view(p, 'week'); await p.click('#ac-ctoday'); await p.click('#ac-cnext'); await p.click('#ac-cnext');
+    await view(p, 'month'); await p.click('#ac-ctoday'); await p.click('#ac-cnext');
     await view(p, 'window'); await p.selectOption('#ac-winlen', n);
     const t0 = await title(p);
     assert.match(t0, /Du 30\.11\.2026/);
@@ -198,7 +183,7 @@ try {
 
   // ===== Téléphone =====
   p = await open({ width: 390, height: 800 });
-  for (const v of ['week', 'month', 'window']) { await view(p, v); assert.ok(await noOverflow(p), `390 px sans débordement : ${v}`); }
+  for (const v of ['month', 'window']) { await view(p, v); assert.ok(await noOverflow(p), `390 px sans débordement : ${v}`); }
   await view(p, 'month');
   const c24 = cell(p, '2026-11-24');
   assert.equal(await c24.locator('.ac-ev').first().innerText(), 'P', 'pastille de lettre');
