@@ -66,8 +66,8 @@ button.ac-ev:focus-visible, .ac-num:focus-visible, button.ac-cell:focus-visible 
 .ac-small .ac-cell:not(.ac-out) { cursor: pointer; }
 .ac-small .ac-cell.ac-out { min-height: 44px; }
 .ac-pills { display: flex; flex-wrap: wrap; gap: 2px; }
-.ac-pills .ac-ev { padding: 0 3px; font-size: .7rem; }
-@media (max-width: 520px) { .ac-wd { padding: 2px 0; font-size: .7rem; } .ac-num { font-size: .72rem; padding: 0 2px; } }
+.ac-pills .ac-ev { padding: 0 3px; font-size: .75rem; }
+@media (max-width: 520px) { .ac-wd { padding: 2px 0; font-size: .75rem; } .ac-num { font-size: .75rem; padding: 0 2px; } }
 @media (pointer: coarse) and (max-width: 900px) { button.ac-num, button.ac-ev { min-height: 44px; } }
 .ac-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); list-style: none; margin: var(--space-2) 0 0; padding: 0; font-size: .85rem; color: var(--navy-800); }
 .ac-legend li { display: flex; align-items: center; gap: var(--space-1); }

@@ -26,3 +26,7 @@
 - Usage : `if (!(await OnconicDialog.confirm(msg, { confirmLabel: "Supprimer", danger: true }))) return;` dans un gestionnaire `async`. Erreurs serveur : `OnconicDialog.alert(error.message, { title: "Action impossible" })`. Toute page qui charge un script de l'application charge `dialog.js` (et `dialog.css`) avant lui.
 - Garde-fou : `tests/absences/no-native-dialogs.test.mjs` échoue si `assets/js/` contient un `confirm(`, `alert(` ou `prompt(` natif, ou si une page charge un script converti sans `dialog.js` avant. Composant testé par `tests/absences/dialog-ui.mjs` (Playwright).
 - Repli : sans `HTMLDialogElement` (Safari avant 15.4), `dialog.js` appelle `window.confirm` / `window.alert`, seul endroit du dépôt où ils subsistent.
+
+## Français par défaut (04.12.2026)
+- FR par défaut depuis le 04.12.2026 : `/` redirige vers `/fr/` (`assets/js/to-fr.js`, cible dans `data-to`, requête et ancre conservées, plus meta refresh et lien de secours), accueil EN à `/en/`, `/app/` et `/app/account.html` redirigent vers `/fr/app/` et `/fr/app/compte.html`. Les pages EN publiques gardent leur adresse (liens e-mail) ; leur logo et « Home » pointent vers `/en/`. `hreflang` fr, en et x-default sur les pages publiques.
+- Les outils `/app/<outil>.html` restent. Garde-fou : `tests/absences/fr-defaut-ui.mjs`.

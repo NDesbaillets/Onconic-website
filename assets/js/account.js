@@ -267,8 +267,6 @@
       }).eq("id", user.id);
       if (error) return msg(out, error.code === "23505" ? T.usernameTaken : T.error, "error");
       msg(out, T.saved, "ok");
-      // La page suit la langue choisie
-      if ((f.lang.value === "en") === fr) setTimeout(() => (location.href = f.lang.value === "en" ? "/app/account.html" : "/fr/app/compte.html"), 800);
     });
 
     $("email-form").addEventListener("submit", async (e) => {

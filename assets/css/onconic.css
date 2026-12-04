@@ -421,7 +421,7 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 .cg-card summary .ug-head { flex: 1; }
 .cg-date { flex: none; width: 56px; text-align: center; background: var(--navy-800); color: var(--white); padding: 6px 0; display: grid; }
 .cg-date strong { font-size: 1.4rem; font-weight: 300; line-height: 1.1; }
-.cg-date span { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--amber-500); }
+.cg-date span { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--amber-500); }
 .cg-when, .cg-who { margin: 0; font-size: .92rem; color: var(--ink-600); max-width: none; }
 .ug-badge.cg-clinic-badge { background: var(--white); border: 1px solid var(--navy-100); }
 .ug-badge.cg-me { background: var(--amber-500); color: var(--navy-800); font-weight: 500; }
@@ -446,11 +446,11 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 .cg-day.today .cg-num { background: var(--amber-500); color: var(--navy-800); }
 .cg-day.sel { outline: 2px solid var(--navy-800); outline-offset: -2px; }
 .cg-num { font-size: .8rem; align-self: flex-start; padding: 0 5px; }
-.cg-chip { font: inherit; font-size: .72rem; text-align: left; border: 0; padding: 2px 5px; background: var(--navy-800); color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 0; }
+.cg-chip { font: inherit; font-size: .75rem; text-align: left; border: 0; padding: 2px 5px; background: var(--navy-800); color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 0; }
 .cg-chip.k-formation { background: var(--navy-700); }
 .cg-chip.k-symposium, .cg-chip.k-webinaire { background: var(--ink-600); }
 .cg-chip.mine { box-shadow: inset 3px 0 0 var(--amber-500); }
-.cg-more { font-size: .72rem; color: var(--ink-600); }
+.cg-more { font-size: .75rem; color: var(--ink-600); }
 .cg-daylist { margin-top: var(--space-3); display: grid; gap: 6px; }
 .cg-daylist h3 { margin: 0; font-size: 1rem; font-weight: 500; }
 .cg-dayitem { font: inherit; text-align: left; padding: 10px 12px; background: var(--white); border: 1px solid var(--navy-100); border-left: 3px solid var(--navy-800); cursor: pointer; color: var(--ink-900); }
@@ -473,7 +473,7 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
   .cg-grid { grid-template-columns: 1fr; }
   .cg-day { min-height: 54px; }
   .cg-chip { font-size: 0; height: 6px; padding: 0; }
-  .cg-more { font-size: .65rem; }
+  .cg-more { font-size: .75rem; }
   .cg-dow { font-size: .75rem; padding: 4px 2px; letter-spacing: 0; text-align: center; }
   .cg-contact { margin-left: 0; width: 100%; }
 }
@@ -587,7 +587,7 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 .kt-svg { width: 100%; height: auto; display: block; font-family: var(--font-sans); }
 .kt-lbl { font-size: 13px; fill: var(--ink-900); }
 .kt-val { font-size: 13px; fill: var(--navy-800); font-weight: 500; }
-.kt-tick, .kt-axis { font-size: 11px; fill: var(--ink-600); }
+.kt-tick, .kt-axis { font-size: 12px; fill: var(--ink-600); }
 .kt-ref { stroke: var(--ink-400); stroke-dasharray: 4 4; }
 .kt-ci { stroke: var(--navy-800); stroke-width: 2; }
 .kt-hr { fill: var(--amber-500); stroke: var(--navy-800); stroke-width: 1.5; }
@@ -627,7 +627,7 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 .kt-arrow-head { fill: var(--navy-800); }
 .kt-rand { fill: var(--navy-800); }
 .kt-rand-txt { font-size: 14px; font-weight: 600; fill: var(--white); }
-.kt-rand-sub { font-size: 10px; fill: var(--amber-500); }
+.kt-rand-sub { font-size: 12px; fill: var(--amber-500); }
 .kt-rx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: var(--space-3); }
 .kt-rx { min-width: 0; background: var(--white); border: 1px solid var(--navy-100); border-left: 4px solid var(--arm); padding: var(--space-3); }
 .kt-rx h4 { margin: 0 0 8px; font-weight: 500; color: var(--navy-800); }
@@ -666,7 +666,7 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 }
 .kt-body > * { min-width: 0; }
 .kt-risk-swatch { fill: var(--arm); }
-.kt-risk { font-size: 10px; }
+.kt-risk { font-size: 12px; }
 
 /* ---------- Lettres médicales ---------- */
 .ml-warning { background: var(--amber-50); border-left: 4px solid var(--amber-500); padding: var(--space-3); margin-bottom: var(--space-4); font-size: .95rem; }
@@ -802,7 +802,7 @@ p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 .am-tools legend { font-weight: 500; font-size: .85rem; color: var(--navy-800); padding-bottom: 6px; }
 .am-tool { flex-wrap: wrap; }
 .am-tool input:disabled + span { color: var(--ink-600); }
-.ug-badge.am-exc { background: var(--amber-500); color: var(--navy-800); font-size: .7rem; padding: 1px 6px; }
+.ug-badge.am-exc { background: var(--amber-500); color: var(--navy-800); font-size: .75rem; padding: 1px 6px; }
 .am-note { margin: 0; font-size: .85rem; }
 .am-card .ug-copy { justify-self: start; }
 @media (max-width: 640px) { .am-bar, .am-head { grid-template-columns: 1fr; } .am-card { padding: var(--space-3); } }
@@ -1050,7 +1050,7 @@ input[type="file"]::file-selector-button:hover { background: var(--mist); }
   .ct-table .ct-g { width: auto; font-size: 1.2rem; }
   .ct-table .ct-g::before { content: "Grade "; font-size: .8rem; letter-spacing: .04em; color: var(--ink-600); }
   .ct-table td { padding: 6px 10px; margin-top: 4px; }
-  .ct-table td::before { content: attr(data-ver); display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--amber-700); font-weight: 500; margin-bottom: 2px; }
+  .ct-table td::before { content: attr(data-ver); display: block; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--amber-700); font-weight: 500; margin-bottom: 2px; }
 }
 
 /* ---------- Absences : demande, planning mensuel, validation ---------- */
@@ -1125,13 +1125,13 @@ input[type="file"]::file-selector-button:hover { background: var(--mist); }
 .ab-grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .82rem; }
 .ab-grid th, .ab-grid td { border-right: 1px solid var(--navy-100); border-bottom: 1px solid var(--navy-100); padding: 0; text-align: center; }
 .ab-grid thead th { background: var(--mist); font-weight: 500; color: var(--navy-800); height: 44px; min-width: 28px; }
-.ab-grid .ab-dow { display: block; font-size: .65rem; color: var(--ink-600); line-height: 1.1; }
+.ab-grid .ab-dow { display: block; font-size: .75rem; color: var(--ink-600); line-height: 1.1; }
 .ab-grid .ab-name { position: sticky; left: 0; z-index: 2; min-width: 170px; max-width: 220px; text-align: left; padding: 6px 10px; background: var(--white); font-weight: 500; border-right: 2px solid var(--navy-200); }
 .ab-grid thead .ab-name { background: var(--mist); z-index: 3; }
 .ab-grid .ab-pname { display: block; line-height: 1.25; color: var(--navy-800); }
 .ab-grid .ab-pclinic { display: block; font-weight: 400; line-height: 1.2; }
 .ab-grid tr.ab-me .ab-name { box-shadow: none; border-left: 4px solid var(--amber-500); }
-.ab-grid td.ab-c { height: 36px; min-width: 28px; font-size: .72rem; font-weight: 600; }
+.ab-grid td.ab-c { height: 36px; min-width: 28px; font-size: .75rem; font-weight: 600; }
 .ab-grid .ab-we { background: #E8ECF3; }
 .ab-grid thead .ab-today { background: var(--amber-500); color: var(--navy-800); }
 .ab-grid td.ab-today:not([data-id]) { background: var(--amber-50); }
@@ -1197,7 +1197,7 @@ input[type="file"]::file-selector-button:hover { background: var(--mist); }
 
 /* Absences : ligne d'agenda commun (fériés, vacances scolaires, événements) */
 .ab-grid tr.ab-cal .ab-name { background: var(--mist); }
-.ab-grid td.ab-cal-c { height: 32px; font-size: .7rem; font-weight: 600; }
+.ab-grid td.ab-cal-c { height: 32px; font-size: .75rem; font-weight: 600; }
 .ab-key.ab-cal-ferie, .ab-grid td.ab-cal-ferie { background: #5A6478; color: var(--white); }
 .ab-key.ab-cal-vacances_scolaires, .ab-grid td.ab-cal-vacances_scolaires { background: #C3CBD9; color: var(--navy-800); }
 .ab-key.ab-cal-evenement, .ab-grid td.ab-cal-evenement { background: var(--amber-50); color: var(--amber-700); outline: 2px solid var(--amber-700); outline-offset: -2px; }
@@ -1241,7 +1241,7 @@ input[type="file"]::file-selector-button:hover { background: var(--mist); }
 .ab-mini-grid .ab-pclinic { display: none; }
 .ab-mini-grid thead th.ab-d { height: 34px; }
 .ab-mini-grid td.ab-c { height: 28px; }
-.ab-mini-grid td.ab-bar-c { padding: 0 4px; font-size: .7rem; }
+.ab-mini-grid td.ab-bar-c { padding: 0 4px; font-size: .75rem; }
 .ab-mini-grid .ab-hl { box-shadow: inset 0 0 0 100px rgba(255, 191, 0, .14); }
 .ab-mini-grid thead th.ab-hl { background: #F8DB9A; color: var(--navy-800); font-weight: 700; }
 .ab-mini-grid tr.ab-req .ab-name { background: var(--amber-50); border-left: 4px solid var(--amber-500); }
@@ -1432,7 +1432,7 @@ details:not(.ug-card) > summary { padding-block: 10px; }
 .ab-w28 { min-width: 974px; } .ab-w42 { min-width: 1114px; } .ab-w91 { min-width: 1282px; } .ab-w182 { min-width: 2010px; }
 .ab-win thead th.ab-mh { text-align: left; padding: 0 6px; height: 28px; font-size: .8rem; white-space: nowrap; overflow: hidden; background: var(--mist); color: var(--navy-800); }
 .ab-win thead th.ab-d { height: 40px; min-width: 0; padding: 0; font-size: .75rem; overflow: hidden; }
-.ab-win.ab-narrow thead th.ab-d, .ab-win.ab-mid thead th.ab-d { font-size: .68rem; }
+.ab-win.ab-narrow thead th.ab-d, .ab-win.ab-mid thead th.ab-d { font-size: .75rem; }
 .ab-win td.ab-c { min-width: 0; height: 34px; overflow: hidden; }
 .ab-win .ab-ms { border-left: 2px solid var(--navy-800); }
 .ab-win td.ab-bar-c { text-align: left; padding: 0 6px; white-space: nowrap; text-overflow: clip; font-size: .75rem; }
@@ -1440,7 +1440,7 @@ details:not(.ug-card) > summary { padding-block: 10px; }
 /* Vue d'ensemble : carte de chaleur */
 .ab-heat { table-layout: fixed; min-width: 760px; }
 .ab-heat .ab-name { width: 110px; min-width: 110px; max-width: 110px; }
-.ab-heat thead th.ab-d { min-width: 0; height: 32px; padding: 0; font-size: .7rem; }
+.ab-heat thead th.ab-d { min-width: 0; height: 32px; padding: 0; font-size: .75rem; }
 .ab-heat td.ab-c { min-width: 0; height: 34px; font-size: .8rem; font-weight: 600; }
 .ab-grid.ab-heat td.ab-h0 { background: var(--white); color: var(--ink-400); }
 .ab-grid.ab-heat td.ab-h0.ab-wk { background: #E8ECF3; }
