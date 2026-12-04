@@ -18,3 +18,6 @@ Case « Validateur des absences » (cadre seulement, 06.11.2026) : `admin_set_ab
 
 ## Mise en page liste et fiche (13.11.2026)
 `/admin/membres.html` : sur ordinateur (≥ 1100 px), la liste des membres occupe un tiers de la fenêtre (recherche, filtre par rôle, comptes en attente en tête, badges rôle, « exception » et « validateur ») et la fiche du membre choisi s'ouvre sur les deux tiers de droite, comme Key trials ; chaque colonne défile seule. Sur téléphone et tablette, la liste puis la fiche en plein écran avec « ← Liste des membres ». Lien direct `#u=<id>`, Échap ferme la fiche. Les demandes de changement de cliniques sont dans un bloc repliable au-dessus (ouvert s'il y en a). Fichiers : `admin/membres.html`, `assets/js/admin-members.js`, `assets/css/admin-members.css`. Test navigateur : `node tests/absences/admin-members-ui.mjs` (Playwright, réponses simulées). Aucun changement SQL.
+
+## Ergonomie, lot 1 (04.12.2026)
+Barre d'administration raccourcie (Membres, Validation, Diffusion, Calendrier ; titres complets en `aria-label`), cibles tactiles de 44 px (planning, flèches des absences, filtres CTCAE, constructeur de circuit, recherche de Diffusion) et textes d'aide longs repliables (`details.help`, fermés par défaut). Test : `tests/absences/ergonomie-ui.mjs`.
