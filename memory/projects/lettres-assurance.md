@@ -13,3 +13,10 @@ Les lettres (Word) ne sont jamais dans le dépôt : import par un admin dans la 
 
 ## Mise en page liste et lettre (13.11.2026)
 Sur ordinateur (≥ 1100 px), la liste et les filtres occupent un tiers de la fenêtre et la lettre choisie s'ouvre sur les deux tiers de droite (copier, télécharger le Word, modifier et supprimer pour l'admin) ; un résultat unique s'ouvre seul, Échap ferme. En dessous, les cartes dépliables d'avant. Module partagé `assets/js/split-view.js` et `assets/css/split-view.css` (utilisé aussi par CTCAE). Test : `node tests/absences/split-view-ui.mjs`.
+
+## Versionnement (étape 1) (09.12.2026)
+- Migration `202612090001_lettres_versions.sql`. Table `letter_versions` (immuable, sans clé étrangère : les versions survivent à la suppression de la lettre), lisible par les admins seulement, écrite uniquement par le déclencheur `letters_snapshot()` sur `letters` (insertion, modification réelle, suppression). Numéro `n` par lettre. Le Word (`docx`) n'est stocké que s'il change (`docx_same` = identique à la version précédente).
+- Motifs : « import complet » (`letters_replace`), « ajout ou modification » (`letters_upsert`), « modification en bloc ou texte » (`letters_patch`), « suppression » (`letters_delete`), « restauration de la version N », « état initial » (reprise de l'existant, sans auteur). Les signatures des fonctions n'ont pas changé.
+- Nouvelles fonctions admin : `letters_history(p_letter)`, `letters_trash()`, `letters_restore(p_version_id)`. Restaurer met à jour la lettre, ou la recrée avec le même id si elle a été supprimée ; la restauration crée elle-même une nouvelle version. Page : bouton « Historique » sur chaque lettre, section « Lettres supprimées » dans l'administration.
+- Limites : `letters_replace` crée un cliché de suppression par lettre puis de nouvelles lettres avec de nouveaux id (l'ancienne lettre se restaure par la corbeille) ; pas de purge automatique des versions ; une version ne conserve pas `letters_meta`.
+- Test : `tests/absences/lettres-versions.test.mjs`.

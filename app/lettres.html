@@ -26,7 +26,7 @@
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
   <script src="/assets/js/lettres-bulk.js?v=20261204e" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres.js?v=20261204e" defer></script>
+  <script src="/assets/js/lettres.js?v=20261209a" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -94,6 +94,10 @@
           <div class="btn-row">
             <button class="btn btn-outline" id="lt-export" type="button">Exporter l'index (.xlsx)</button>
           </div>
+          <details class="lt-bulk" id="lt-trash">
+            <summary>Lettres supprimées</summary>
+            <div id="lt-trash-body"></div>
+          </details>
           <details class="lt-bulk" id="lt-subst">
             <summary>Changer le nom commercial ou la firme d'une substance (en bloc)</summary>
             <div class="lt-subst-body" id="lt-subst-body"></div>
