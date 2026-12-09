@@ -21,3 +21,6 @@ Case « Validateur des absences » (cadre seulement, 06.11.2026) : `admin_set_ab
 
 ## Ergonomie, lot 1 (04.12.2026)
 Barre d'administration raccourcie (Membres, Validation, Diffusion, Calendrier ; titres complets en `aria-label`), cibles tactiles de 44 px (planning, flèches des absences, filtres CTCAE, constructeur de circuit, recherche de Diffusion) et textes d'aide longs repliables (`details.help`, fermés par défaut). Test : `tests/absences/ergonomie-ui.mjs`.
+
+## Administrateur des lettres (09.12.2026)
+Pour les rôles CDC et médecin cadre, case « Administrateur des lettres » et choix des cliniques (visibles de l'administrateur seulement, `admin_set_letters_admin`), badge « admin des lettres » dans la liste ; le changement de rôle hors CDC et cadre vide la liste. Voir lettres-assurance.md.

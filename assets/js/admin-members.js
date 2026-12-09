@@ -29,7 +29,7 @@
   const nameOf = (r) => [r.first_name, r.last_name].filter(Boolean).join(" ") || r.full_name || "(sans nom)";
 
   async function load() {
-    const [{ data, error }, chRes, exRes, blRes] = await Promise.all([sb.rpc("admin_members"), sb.rpc("admin_clinic_changes"), sb.rpc("admin_members_extra"), sb.rpc("admin_blocs_list")]);
+    const [{ data, error }, chRes, exRes, blRes, laRes] = await Promise.all([sb.rpc("admin_members"), sb.rpc("admin_clinic_changes"), sb.rpc("admin_members_extra"), sb.rpc("admin_blocs_list"), sb.rpc("admin_letters_admins")]);
     state.blocs = (blRes && blRes.data && blRes.data.blocs) || [];
     // Changements de cliniques programmés, par membre
     state.changes = new Map();
@@ -42,6 +42,9 @@
     // Cadre administratif et fin d'accès (comptes temporaires) ; absents si la migration n'est pas encore appliquée
     const extra = new Map(((exRes && exRes.data) || []).map((x) => [x.id, x]));
     for (const r of state.rows) Object.assign(r, extra.get(r.id) || {});
+    // Administrateurs des lettres par clinique (réponse réservée à l'admin ; absente si la migration n'est pas appliquée)
+    const la = new Map(((laRes && laRes.data) || []).map((x) => [x.id, x.letters_clinics || []]));
+    for (const r of state.rows) r.letters_clinics = la.get(r.id) || [];
   }
 
   async function renderClinicRequests() {
@@ -110,6 +113,7 @@
     meta.append(el("span", "ug-badge" + (r.role === "member" ? " ug-warn" : ""), r.role === "member" ? "En attente" : ROLE_LABEL[r.role]));
     if (Object.values(r.tools || {}).some((x) => x.custom)) meta.append(el("span", "ug-badge am-exc", "exception"));
     if (r.role === "cadre" && r.absence_validator) meta.append(el("span", "ug-badge", "validateur"));
+    if ((r.role === "cdc" || r.role === "cadre") && (r.letters_clinics || []).length) meta.append(el("span", "ug-badge", "admin des lettres"));
     if (r.role === "assistant" && r.admin_lead) meta.append(el("span", "ug-badge", "cadre admin"));
     if (r.role === "assistant" && r.agenda_manager) meta.append(el("span", "ug-badge", "agendas médecins"));
     if (r.role === "assistant" && r.cadre_secretary) meta.append(el("span", "ug-badge", "secrétaire de cadre"));
@@ -349,6 +353,50 @@
       c.append(fs);
       if (!mine.size) c.append(el("p", "muted am-note", "Aucune clinique choisie : ce membre n'a pas encore le droit de modifier de fiche."));
     }
+    if ((r.role === "cdc" || r.role === "cadre") && state.role === "admin") {
+      // Administrateur des lettres d'assurance : seul l'administrateur l'attribue (contrôlé aussi en base)
+      const fs = el("fieldset", "am-tools am-clinics");
+      fs.append(el("legend", null, "Administrateur des lettres d'assurance"));
+      const mine = new Set(r.letters_clinics || []);
+      const lab = el("label", "cg-check am-tool");
+      const on = el("input");
+      on.type = "checkbox"; on.checked = mine.size > 0;
+      lab.append(on, el("span", null, "Administrateur des lettres"));
+      fs.append(lab);
+      const labs = []; // cases des cliniques, visibles quand la fonction est cochée
+      const save = async (cb, onError) => {
+        cb.disabled = true;
+        const { error } = await sb.rpc("admin_set_letters_admin", { p_user: r.id, p_clinics: [...mine] });
+        if (error) { onError(); say("Refusé : " + error.message, "error"); cb.disabled = false; return; }
+        say(mine.size ? `${nameOf(r)} : administre les lettres de ${[...mine].join(", ")}.` : `${nameOf(r)} n'administre plus de lettres.`, "ok");
+        cb.disabled = false;
+        await refresh();
+      };
+      for (const cl of CLINICS) {
+        const l = el("label", "cg-check am-tool");
+        const cb = el("input");
+        cb.type = "checkbox"; cb.checked = mine.has(cl);
+        cb.addEventListener("change", () => {
+          cb.checked ? mine.add(cl) : mine.delete(cl);
+          return save(cb, () => { cb.checked ? mine.delete(cl) : mine.add(cl); cb.checked = !cb.checked; });
+        });
+        l.append(cb, el("span", null, cl));
+        l.hidden = !on.checked;
+        labs.push(l); fs.append(l);
+      }
+      on.addEventListener("change", async () => {
+        if (on.checked) { labs.forEach((l) => { l.hidden = false; }); return; } // la fonction s'active au choix d'une première clinique
+        if (!mine.size) { labs.forEach((l) => { l.hidden = true; }); return; }
+        if (!(await OnconicDialog.confirm(`Retirer à ${nameOf(r)} l'administration des lettres de ${[...mine].join(", ")} ?`, { confirmLabel: "Retirer", danger: true }))) { on.checked = true; return; }
+        const before = [...mine];
+        mine.clear();
+        await save(on, () => { before.forEach((x) => mine.add(x)); on.checked = true; });
+      });
+      c.append(fs);
+      c.append(el("p", "muted am-note", mine.size
+        ? "Gère (ajout, modification, lot, suppression, restauration, historique) les lettres de ces cliniques ; elle ou il lit toutes les lettres."
+        : "Cochez la case puis les cliniques : ce membre pourra gérer les lettres d'assurance de ces cliniques seulement."));
+    }
     if (r.role === "cadre" || r.role === "direction") {
       // Tous les médecins cadres ne valident pas les absences : la case ouvre ce droit, les cliniques se choisissent ensuite
       const fs = el("fieldset", "am-tools am-validator");
@@ -513,8 +561,8 @@
     if (r.role === "admin") notes.push("Administrateur : accès à tout.");
     if (r.role === "direction") notes.push("Admin de direction : gère les membres (sauf les comptes admin et direction), le calendrier commun et les deux annuaires, valide les absences en 2e ligne (et en 1re ligne si désigné·e validateur·trice d'une clinique), saisit des absences au nom d'un membre.");
     if (r.role === "member") notes.push("Compte en attente : choisissez un rôle pour ouvrir les accès.");
-    if (r.role === "cdc") notes.push("CDC (chef·fe de clinique) : droits d'un médecin assistant, plus modification et validation des fiches Key trials des cliniques cochées.");
-    if (r.role === "cadre") notes.push("Médecin cadre : exactement les droits d'un·e CDC, plus, si la case « Validateur des absences » est cochée, la validation des absences des cliniques où il ou elle est désigné·e (page « Validation des absences »).");
+    if (r.role === "cdc") notes.push("CDC (chef·fe de clinique) : droits d'un médecin assistant, plus modification et validation des fiches Key trials des cliniques cochées, et gestion des lettres d'assurance des cliniques cochées dans « Administrateur des lettres » (attribué par l'administrateur seulement).");
+    if (r.role === "cadre") notes.push("Médecin cadre : exactement les droits d'un·e CDC, plus, si la case « Validateur des absences » est cochée, la validation des absences des cliniques où il ou elle est désigné·e (page « Validation des absences »), et, si « Administrateur des lettres » est coché, la gestion des lettres d'assurance de ses cliniques.");
     if (["assistant", "nurse", "pharmacist", "direction", "admin"].includes(r.role)) notes.push("Rattaché·e à la clinique Administration pour les absences (seuls les médecins, CDC et cadres ont des cliniques).");
     if (r.role === "pharmacist") notes.push("Pharmacien·ne : administre aussi les Lettres d'assurance, Limitations LS et Durée de traitement auxquelles il ou elle a accès.");
     if (notes.length) c.append(el("p", "muted am-note", notes.join(" ")));

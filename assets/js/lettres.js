@@ -16,7 +16,8 @@
   ];
 
   const $ = (id) => document.getElementById(id);
-  const state = { rows: [], clinic: "", route: "", line: "", sel: null };
+  // myClinics : null = administrateur de toutes les cliniques ; liste = administrateur de ces cliniques ; vide = lecture seule
+  const state = { rows: [], clinic: "", route: "", line: "", sel: null, myClinics: [] };
   let sv = null; // panneau de droite (ordinateur)
 
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
@@ -38,6 +39,9 @@
     return e;
   }
   const badge = (txt, cls) => el("span", "ug-badge " + (cls || ""), txt);
+  // Le serveur refuse de toute façon : ces fonctions ne servent qu'à n'afficher que les boutons utiles
+  const canClinic = (c) => state.myClinics === null || (!!c && state.myClinics.some((m) => norm(m) === norm(c)));
+  const canManage = (r) => canClinic(r.clinic);
 
   function prepare(rows) {
     rows.forEach((r) => {
@@ -136,7 +140,7 @@
     dl.type = "button";
     dl.addEventListener("click", () => download(r, dl));
     actions.append(copyBtn, dl);
-    if (state.admin) {
+    if (canManage(r)) {
       const edit = el("button", "btn btn-outline ug-copy", "Modifier");
       edit.type = "button";
       edit.addEventListener("click", () => { if (!b.querySelector(".lt-editor")) b.insertBefore(editor(r, { existing: r }), actions.nextSibling); });
@@ -223,7 +227,8 @@
       if (filter && !count(c)) o.disabled = true;
       return o;
     };
-    const groups = BLOCS.concat(others.length ? [["Autres", others]] : []).map(([bloc, list]) => {
+    // Formulaire : seulement les cliniques que l'on administre
+    const groups = BLOCS.concat(others.length ? [["Autres", others]] : []).map(([bloc, list]) => [bloc, filter ? list : list.filter(canClinic)]).filter(([, list]) => list.length).map(([bloc, list]) => {
       const g = el("optgroup");
       g.label = bloc;
       g.append(...list.map(opt));
@@ -242,10 +247,12 @@
     chips("ug-routes", [["IV", "IV"], ["SC", "SC"], ["PO", "Oral"]], "route", "Toutes voies");
     const fill = (id, values) => $(id).replaceChildren(...[...new Set(values)].sort().map((v) => { const o = el("option"); o.value = v; return o; }));
     fill("dx-list", state.rows.map((r) => r.diagnosis).filter(Boolean));
-    if (!state.lastClinic && clinics.length) {
+    const mineClinics = clinics.filter(canClinic);
+    if (!state.lastClinic && mineClinics.length) {
       const count = (c) => state.rows.filter((r) => r.clinic === c).length;
-      state.lastClinic = clinics.reduce((a, b) => (count(b) > count(a) ? b : a));
+      state.lastClinic = mineClinics.reduce((a, b) => (count(b) > count(a) ? b : a));
     }
+    if (!state.lastClinic && state.myClinics && state.myClinics.length) state.lastClinic = state.myClinics[0];
     fill("mk-list", state.rows.flatMap((r) => (r.markers || "").split(";").map((m) => m.trim())).filter(Boolean));
     search();
   }
@@ -456,6 +463,7 @@
       for (const file of docs) {
         const row = await window.LetterParse.fromDocx(file, window.mammoth);
         const existing = state.rows.find((r) => r.file === row.file);
+        if (existing && !canManage(existing)) { msg.className = "form-msg error"; msg.textContent = `« ${row.file} » existe déjà dans une clinique que vous n'administrez pas.`; continue; }
         $("lt-editors").prepend(editor(row, { existing, fromDrop: true }));
       }
       msg.textContent = `${plur(docs.length, "lettre", "lettres")} à vérifier puis enregistrer.`;
@@ -479,8 +487,8 @@
   }
 
   function setupAdmin() {
-    state.admin = true;
     $("ug-admin").hidden = false;
+    if (state.myClinics) { $("lt-scope").hidden = false; $("lt-scope").textContent = `Vous administrez les lettres de : ${state.myClinics.join(", ")}. Vous lisez toutes les lettres.`; }
     const zone = $("lt-drop"), input = $("lt-drop-input");
     zone.addEventListener("click", () => input.click());
     zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
@@ -491,7 +499,7 @@
     $("lt-export").addEventListener("click", exportIndex);
     $("lt-trash").addEventListener("toggle", () => { if ($("lt-trash").open) loadTrash(); });
     // Changement en bloc du nom commercial ou de la firme d'une substance
-    if (window.LettersBulk) window.LettersBulk.init({ sb, getRows: () => state.rows, refresh, sanitize: (h) => window.LetterParse.sanitize(h) });
+    if (window.LettersBulk) window.LettersBulk.init({ sb, getRows: () => state.rows.filter(canManage), refresh, sanitize: (h) => window.LetterParse.sanitize(h) });
 
     // Import complet
     const out = $("ug-import-msg");
@@ -562,7 +570,10 @@
     const { data: profile } = await sb.from("profiles").select("role").eq("id", data.session.user.id).single();
     const role = profile ? profile.role : "member";
     const { data: canUse } = await sb.rpc("has_tool", { p_tool: "lettres" });
-    const appAdmin = role === "admin" || (role === "pharmacist" && canUse === true); // administration des lettres
+    // Cliniques gérées : null = toutes (admin, pharmacien autorisé), liste (CDC ou cadre désigné), vide ; repli sur le rôle si la fonction manque
+    const { data: mine, error: mineErr } = await sb.rpc("letters_my_clinics");
+    state.myClinics = mineErr ? (role === "admin" || (role === "pharmacist" && canUse === true) ? null : []) : mine;
+    const appAdmin = state.myClinics === null || state.myClinics.length > 0;
     for (const id of ["q", "f-dx", "f-mk"]) $(id).addEventListener("input", search);
     $("f-clinic").addEventListener("change", (e) => { state.clinic = e.target.value; search(); });
     if (appAdmin) setupAdmin();

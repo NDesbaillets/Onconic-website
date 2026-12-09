@@ -23,11 +23,11 @@ const MOCK = `
 window.__calls = [];
 const tools = (on, custom) => Object.fromEntries(['congres','trials','lettres','limitations','duree','absences','medletters'].map((t) => [t, { allowed: on.includes(t), custom: custom.includes(t) }]));
 const mk = (id, first, last, role, extra) => Object.assign({ id, first_name: first, last_name: last, full_name: first + ' ' + last, email: first.toLowerCase() + '@example.com', role, institution: 'CHUV',
-  created_at: '2026-10-01T10:00:00Z', last_sign_in_at: '2026-11-10T10:00:00Z', tools: tools(['congres','trials'], []), clinics: [], cdc_clinics: [], absence_validator: false, validates: [] }, extra || {});
+  created_at: '2026-10-01T10:00:00Z', last_sign_in_at: '2026-11-10T10:00:00Z', tools: tools(['congres','trials'], []), clinics: [], cdc_clinics: [], letters_clinics: [], absence_validator: false, validates: [] }, extra || {});
 window.__rows = [
   mk('me', 'Admin', 'Fictif', 'admin'),
   mk('u1', 'Alice', 'Martin', 'clinician', { clinics: ['Thoracique'] }),
-  mk('u2', 'Bruno', 'Dupont', 'cadre', { clinics: ['Urologie'], cdc_clinics: ['Urologie'], absence_validator: true, validates: ['Urologie'] }),
+  mk('u2', 'Bruno', 'Dupont', 'cadre', { clinics: ['Urologie'], cdc_clinics: ['Urologie'], letters_clinics: ['Urologie'], absence_validator: true, validates: ['Urologie'] }),
   mk('u3', 'Chloé', 'Rey', 'member'),
   mk('u4', 'David', 'Roch', 'nurse', { tools: tools(['trials','duree'], ['duree']) }),
   mk('u5', 'Eva', 'Blanc', 'assistant'),
@@ -43,6 +43,8 @@ const sb = {
     if (name === 'admin_clinic_changes') return { data: [], error: null };
     if (name === 'admin_clinic_requests') return { data: [{ id: 1, user_id: 'u1', name: 'Alice Martin', current: ['Thoracique'], clinics: ['Urologie'] }], error: null };
     if (name === 'admin_set_tool') { const r = window.__rows.find((x) => x.id === args.p_user); r.tools[args.p_tool] = { allowed: args.p_allowed, custom: true }; return { data: args.p_allowed, error: null }; }
+    if (name === 'admin_letters_admins') return { data: window.__rows.filter((x) => ['cdc', 'cadre'].includes(x.role)).map((x) => ({ id: x.id, letters_clinics: x.letters_clinics })), error: null };
+    if (name === 'admin_set_letters_admin') { window.__rows.find((x) => x.id === args.p_user).letters_clinics = args.p_clinics.slice().sort(); return { data: args.p_clinics, error: null }; }
     if (name === 'admin_set_role') { window.__rows.find((x) => x.id === args.p_user).role = args.p_role; return { data: null, error: null }; }
     return { data: null, error: null };
   },
@@ -132,6 +134,23 @@ try {
   await q.locator('#am-left').waitFor({ state: 'visible' });
   assert.equal(await q.locator('#am-detail').isVisible(), false);
   ok('mobile : liste, fiche plein écran, retour, aucun débordement');
+
+  // Administrateur des lettres : case, cliniques, badge, message d'état
+  assert.match(await p.locator('.am-row', { hasText: 'Bruno Dupont' }).innerText(), /admin des lettres/);
+  assert.doesNotMatch(await p.locator('.am-row', { hasText: 'Farid Noir' }).innerText(), /admin des lettres/);
+  await p.locator('.am-row', { hasText: 'Farid Noir' }).click();
+  await p.locator('#am-detail-body .am-name', { hasText: 'Farid Noir' }).waitFor();
+  const lettersBox = p.locator('fieldset', { hasText: "Administrateur des lettres d'assurance" });
+  assert.equal(await lettersBox.getByLabel('Thoracique').isVisible(), false, 'cliniques cachées tant que la case est décochée');
+  await lettersBox.getByLabel('Administrateur des lettres', { exact: true }).check();
+  await lettersBox.getByLabel('Thoracique').check();
+  await p.locator('#am-msg.ok', { hasText: 'administre les lettres de Thoracique' }).waitFor();
+  assert.deepEqual((await p.evaluate(() => window.__calls)).filter((c) => c.name === 'admin_set_letters_admin').map((c) => c.args), [{ p_user: 'u6', p_clinics: ['Thoracique'] }]);
+  assert.match(await p.locator('.am-row', { hasText: 'Farid Noir' }).innerText(), /admin des lettres/);
+  await p.locator('.am-row', { hasText: 'Alice Martin' }).click();
+  await p.locator('#am-detail-body .am-name', { hasText: 'Alice Martin' }).waitFor();
+  assert.equal(await p.locator('fieldset', { hasText: "Administrateur des lettres d'assurance" }).count(), 0, 'réservé aux rôles CDC et cadre');
+  ok('administrateur des lettres : case, cliniques, badge, aucune case pour un médecin assistant');
 
   // Changement de rôle depuis la fiche
   await p.locator('.am-row', { hasText: 'Eva Blanc' }).click();

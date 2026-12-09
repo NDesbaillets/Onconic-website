@@ -27,6 +27,7 @@
 .am-detail .am-card.am-pending { border-left: 0; }
 .am-detail .am-tool { flex-wrap: nowrap; align-items: center; }
 .am-detail .am-tools { border-top: 1px solid var(--navy-100); padding-top: var(--space-2); }
+.am-tool[hidden] { display: none; }
 .am-empty { padding: var(--space-5) var(--space-2); color: var(--ink-600); }
 .am-empty-title { font-size: 1.25rem; color: var(--navy-800); margin: 0 0 var(--space-2); }
 .am-helpbox { border-top: 1px dashed var(--navy-100); padding-top: var(--space-2); }
