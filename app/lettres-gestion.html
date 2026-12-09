@@ -28,7 +28,7 @@
   <script src="/assets/js/lettres-bulk.js?v=20261209b" defer></script>
   <script src="/assets/js/lettres-actions.js?v=20261209b" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres-gestion.js?v=20261209b" defer></script>
+  <script src="/assets/js/lettres-gestion.js?v=20261209c" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -133,6 +133,41 @@
             <p class="muted" id="lg-bulk-info" role="status" aria-live="polite"></p>
             <div class="lt-subst-body" id="lt-subst-body"></div>
           </details>
+
+          <section class="ug-admin lg-tools" id="lg-tools" aria-labelledby="lg-tools-h">
+            <span class="eyebrow">Outils d'import</span>
+            <h2 id="lg-tools-h">Ajouter, importer, exporter, restaurer</h2>
+            <details class="lt-bulk" id="lg-t-import">
+              <summary>Importer des lettres (tableur et Word)</summary>
+              <p class="muted">Une lettre au même nom de fichier est mise à jour (identifiant et historique conservés), les autres sont ajoutées, aucune lettre n'est supprimée. Sans tableur d'index, seuls le texte, les médicaments et le Word sont mis à jour et les champs existants sont conservés.</p>
+              <label>Tableur d'index (.xlsx, optionnel)<input type="file" id="lt-index" accept=".xlsx"></label>
+              <label>Lettres Word (.docx, sélection multiple)<input type="file" id="lt-docx" accept=".docx" multiple></label>
+              <button class="btn" id="ug-import" type="button" disabled>Importer</button>
+              <p class="form-msg" id="ug-import-msg" role="status" aria-live="polite"></p>
+              <ul class="lt-issues" id="lt-issues"></ul>
+            </details>
+            <details class="lt-bulk" id="lg-t-drop">
+              <summary>Déposer un Word comme nouvelle version ou nouvelle lettre</summary>
+              <div class="lt-drop" id="lt-drop" role="button" tabindex="0">
+                <strong>Glissez ici une ou plusieurs lettres Word</strong>
+                <span>ou cliquez pour les choisir (.docx)</span>
+              </div>
+              <input type="file" id="lt-drop-input" accept=".docx" multiple hidden>
+              <p class="muted lt-help">Les champs sont préremplis à partir de chaque lettre : vérifiez-les puis enregistrez. Une lettre portant le même nom de fichier remplace l'existante et garde ses champs. Pour corriger une lettre déjà en ligne, ouvrez-la dans le tableau et cliquez sur « Modifier ».</p>
+              <div id="lt-editors"></div>
+              <p class="form-msg" id="lt-drop-msg" role="status" aria-live="polite"></p>
+            </details>
+            <details class="lt-bulk" id="lg-t-export">
+              <summary>Exporter l'index complet (.xlsx)</summary>
+              <p class="muted">Toutes les lettres, sans le texte ni le Word. Pour exporter seulement une sélection, utilisez le bouton de la barre d'actions.</p>
+              <div class="btn-row"><button class="btn btn-outline" id="lt-export" type="button">Exporter l'index complet (.xlsx)</button></div>
+              <p class="form-msg" id="lt-export-msg" role="status" aria-live="polite"></p>
+            </details>
+            <details class="lt-bulk" id="lt-trash">
+              <summary>Lettres supprimées</summary>
+              <div id="lt-trash-body"></div>
+            </details>
+          </section>
 
           <section class="card lg-integrity" id="lg-integrity-out" aria-label="Rapport d'intégrité" hidden></section>
         </div>

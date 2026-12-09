@@ -1,4 +1,4 @@
-// Page de gestion des lettres (app/lettres-gestion.html) et lien depuis app/lettres.html : filtres, sélection de tous les résultats,
+// Page de gestion des lettres (app/lettres-gestion.html), outils d'import déplacés depuis app/lettres.html (qui ne garde que la consultation) : filtres, sélection de tous les résultats,
 // sélection conservée entre pages, aperçu du lot, administrateur par clinique, accès refusé. Serveur statique et réponses simulées.
 // Nécessite Playwright : node tests/absences/lettres-gestion-ui.mjs
 import http from 'node:http';
@@ -74,6 +74,7 @@ const sb = {
       clinics: tally(rows.filter((r) => match(r, without(f, 'clinics'))), (r) => [r.clinic]), coverage: tally(rows.filter((r) => match(r, without(f, 'coverage'))), (r) => r.coverage),
       lines: [{ v: '1L', n: rows.length }], routes: [{ v: 'IV', n: rows.length }], substances: [{ v: 'pembrolizumab', n: 30 }, { v: 'osimertinib', n: 90 }],
       brands: [{ v: 'Keytruda', n: 30 }], companies: [{ v: 'Firme fictive', n: rows.length }] }, error: null };
+    if (name === 'letters_trash') return { data: [{ version_id: 9, title: 'Lettre supprimée fictive', clinic: 'Urologie', created_at: '2026-12-01T10:00:00Z', author: 'Test' }], error: null };
     if (name === 'letters_ids') return { data: rows.filter((r) => match(r, f)).map((r) => r.id), error: null };
     if (name === 'letters_integrity') return { data: { no_drugs: { n: 1, items: [{ id: 7, title: 'Lettre sans tableau', clinic: 'Urologie', file: 'x.docx' }] }, no_clinic: { n: 0, items: [] }, no_line: { n: 0, items: [] },
       coverage_autre: { n: 0, items: [] }, dup_file: { n: 0, items: [] }, dup_title: { n: 0, items: [] }, dup_position: { n: 0, items: [] } }, error: null };
@@ -255,6 +256,22 @@ try {
   await g.locator('#sv-body .sv-title').waitFor();
   ok('Gestion : rapport d\'intégrité par catégorie, lien vers la lettre');
 
+  // Outils d'import déplacés ici : sections repliables, dépôt Word refusé hors .docx, export complet, corbeille
+  for (const id of ['lg-t-import', 'lg-t-drop', 'lg-t-export', 'lt-trash']) assert.equal(await g.locator('details#' + id).count(), 1, id);
+  assert.equal(await g.locator('#lg-tools #lt-index, #lg-tools #lt-docx, #lg-tools #ug-import, #lg-tools #lt-drop, #lg-tools #lt-export, #lg-tools #lt-issues').count(), 6);
+  assert.equal(await g.locator('#lg-tools details[open]').count(), 0, 'sections repliées par défaut');
+  await g.locator('#lg-t-drop summary').click();
+  await g.locator('#lt-drop-input').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  await g.waitForFunction(() => /Déposez des fichiers Word/.test(document.getElementById('lt-drop-msg').textContent));
+  await g.locator('#lt-trash summary').click();
+  await g.waitForFunction(() => window.__calls.some((c) => c.name === 'letters_trash'));
+  await g.locator('#lt-trash-body li', { hasText: 'Lettre supprimée fictive' }).waitFor();
+  await g.locator('#lg-t-export summary').click();
+  await g.locator('#lt-export').click();
+  await g.waitForFunction(() => /Export impossible|exportée/.test(document.getElementById('lt-export-msg').textContent));   // ExcelJS (réseau externe) est bloqué ici : seul le chemin d'erreur est vérifiable
+  assert.equal(await g.locator('#lg-body tr').count() > 0, true);
+  ok('Gestion : outils d\'import présents et repliés, dépôt Word contrôlé, corbeille lue à l\'ouverture, export complet lancé');
+
   // ===== Page de gestion sur téléphone : lettre sous le tableau, pas de débordement de la page =====
   const m = await open({ width: 390, height: 844 }, '/app/lettres-gestion.html', { n: 120, admin: true, my: null });
   await m.locator('#lg-body tr').first().waitFor();
@@ -288,6 +305,8 @@ try {
   assert.match(await c.locator('#lg-selmsg').innerText(), /40 lettres sélectionnées sur 120 : les autres ne sont pas dans vos cliniques/);
   await c.locator('#lg-bulk-open').click();
   await c.waitForFunction(() => /porte sur 40 lettres/.test(document.getElementById('lg-bulk-info').textContent));
+  assert.equal(await c.locator('#lg-tools').count(), 1, 'outils d\'import présents pour un administrateur par clinique');
+  assert.equal(await c.locator('#lg-body tr input:disabled').count() > 0, true, 'lettres des autres cliniques non sélectionnables');
   ok('Gestion, administrateur par clinique : filtré sur ses cliniques, sélection, lot et « tous les résultats » limités aux lettres gérées');
 
   // ===== Accès refusé : redirection vers la consultation =====
@@ -309,7 +328,17 @@ try {
   const none = await open({ width: 1440, height: 900 }, '/app/lettres.html', { n: 5, admin: false, my: [] });
   await none.locator('#ug-results .lt-card').first().waitFor();
   assert.equal(await none.locator('#lt-manage').isVisible(), false);
+  assert.equal(await none.locator('#ug-admin').count(), 0);
   assert.equal(await l.locator('a[href="/app/lettres-gestion.html"]').count(), 1, 'un seul lien « Gérer les lettres »');
+  // La consultation ne contient plus aucun outil d'administration, même pour un administrateur global
+  for (const sel of ['#ug-admin', '#lt-drop', '#lt-editors', '#lt-export', '#lt-trash', '#lt-subst', '#lt-subst-body', '#ug-import', '#lt-issues', '#lt-scope', '#lt-index', '#lt-docx']) assert.equal(await l.locator(sel).count(), 0, sel + ' absent de la consultation');
+  assert.equal(await l.evaluate(() => typeof window.LettersBulk), 'undefined', 'lettres-bulk non chargé en consultation');
+  const html = await l.content();
+  assert.ok(!/lettres-bulk|exceljs|jszip|mammoth/i.test(html), 'aucune bibliothèque de gestion en consultation');
+  await l.locator('#ug-results .lt-card summary').first().click();
+  await l.locator('#sv-body .lt-letter').waitFor();
+  assert.ok(await l.getByRole('button', { name: 'Copier la lettre' }).isVisible() && await l.getByRole('button', { name: 'Télécharger le Word' }).isVisible());
+  for (const name of ['Modifier', 'Supprimer', 'Historique']) assert.equal(await l.getByRole('button', { name }).count(), 0, name + ' réservé à la gestion');
   const cl = await open({ width: 1440, height: 900 }, '/app/lettres.html', { n: 5, admin: true, my: ['Thoracique'] });
   await cl.locator('#ug-results .lt-card').first().waitFor();
   assert.equal(await cl.locator('#lt-manage').isVisible(), true, 'lien aussi pour un administrateur par clinique');

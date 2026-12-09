@@ -1,6 +1,6 @@
 // Lettres d'assurance : page de gestion (administrateurs globaux ou par clinique).
 // Filtres et tableau paginé via les RPC letters_list, letters_facets et letters_ids (la RLS de lecture s'applique) ;
-// sélection persistante, lot nom commercial / firme sur la sélection, export de la sélection, rapport d'intégrité.
+// sélection persistante, lot nom commercial / firme sur la sélection, export, rapport d'intégrité, outils d'import (tableur et Word, dépôt, export complet, corbeille).
 // Le serveur contrôle tous les droits : l'interface ne limite que ce qui est affiché ou proposé.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
@@ -9,6 +9,9 @@
   const { el, badge, norm, plur } = A;
   const $ = (id) => document.getElementById(id);
   const PAGE = 50;
+  const EXCELJS = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+  const MAMMOTH = "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js";
+  const ROW_COLS = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html";
   const COVER = [["ls_code", "Code LS"], ["ls_sans_lim", "LS sans limitation"], ["ls_sans_code", "LS sans code"], ["art71a", "Art. 71a OAMal"],
     ["art71b", "Art. 71b OAMal"], ["art71c", "Art. 71c OAMal"], ["art71d", "Art. 71d OAMal"], ["autre", "Autre"]];
   const COVER_LABEL = Object.fromEntries(COVER);
@@ -347,6 +350,147 @@
     }
   }
 
+  // ----- Outils d'import (déplacés depuis la page de consultation) -----
+  // Clinique proposée par défaut à une lettre sans tableur d'index : la dernière utilisée, sinon la plus fournie parmi les cliniques gérées
+  function defaultClinic() {
+    if (state.lastClinic) return state.lastClinic;
+    const mine = ((state.facets && state.facets.clinics) || []).filter((c) => canClinic(c.v)).sort((a, b) => b.n - a.n);
+    return (mine[0] && mine[0].v) || (state.my && state.my[0]) || null;
+  }
+
+  async function loadTrash() {
+    const box = $("lt-trash-body");
+    box.textContent = "Chargement…";
+    const { data, error } = await sb.rpc("letters_trash");
+    if (error) { box.className = "form-msg error"; box.textContent = "Lecture impossible : " + error.message; return; }
+    box.className = "";
+    if (!data.length) { box.textContent = "Aucune lettre supprimée."; return; }
+    const ul = el("ul", "lt-issues");
+    data.forEach((v) => {
+      const li = el("li", null, `${v.title}${v.clinic ? " (" + v.clinic + ")" : ""}, supprimée le ${new Date(v.created_at).toLocaleDateString("fr-CH")} par ${v.author || "système"} `);
+      const btn = el("button", "btn btn-outline", "Restaurer");
+      btn.type = "button";
+      btn.addEventListener("click", async () => { if (await actions.restore(v.version_id, v.title, "la dernière version")) loadTrash(); });
+      li.append(btn);
+      ul.append(li);
+    });
+    box.replaceChildren(ul);
+  }
+
+  async function dropped(files) {
+    const docs = [...files].filter((f) => /\.docx$/i.test(f.name));
+    const msg = $("lt-drop-msg");
+    if (!docs.length) { msg.className = "form-msg error"; msg.textContent = "Déposez des fichiers Word (.docx)."; return; }
+    msg.className = "form-msg"; msg.textContent = "Lecture…";
+    try {
+      await A.loadScript(MAMMOTH, "mammoth");
+      const refused = [];
+      let ok = 0;
+      for (const file of docs) {
+        const row = await window.LetterParse.fromDocx(file, window.mammoth);
+        // Lettre existante de même nom de fichier (la page ne charge plus toutes les lettres : lecture ciblée)
+        const { data, error } = await sb.from("letters").select(ROW_COLS).eq("file", row.file).order("id").limit(1);
+        if (error) throw error;
+        const existing = (data || [])[0];
+        if (existing && !canManage(existing)) { refused.push(row.file); continue; }
+        $("lt-editors").prepend(actions.editor(row, { existing, fromDrop: true }));
+        ok++;
+      }
+      msg.className = refused.length ? "form-msg error" : "form-msg";
+      msg.textContent = (ok ? `${plur(ok, "lettre", "lettres")} à vérifier puis enregistrer. ` : "")
+        + (refused.length ? `Refusé : ${refused.map((x) => `« ${x} »`).join(", ")} existe déjà dans une clinique que vous n'administrez pas.` : "");
+    } catch (err) { msg.className = "form-msg error"; msg.textContent = "Lecture impossible : " + err.message; }
+  }
+
+  async function exportAll() {
+    const btn = $("lt-export");
+    btn.disabled = true;
+    setMsg("lt-export-msg", "Lecture des lettres…");
+    try {
+      const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note";
+      const rows = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await sb.from("letters").select(cols).order("position").order("id").range(from, from + 999);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      await A.exportRows(rows);
+      setMsg("lt-export-msg", `${plur(rows.length, "lettre exportée", "lettres exportées")}.`, "ok");
+    } catch (e) { setMsg("lt-export-msg", "Export impossible : " + e.message, "error"); }
+    btn.disabled = false;
+  }
+
+  function setupTools() {
+    const zone = $("lt-drop"), input = $("lt-drop-input");
+    zone.addEventListener("click", () => input.click());
+    zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+    input.addEventListener("change", () => { dropped(input.files); input.value = ""; });
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
+    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+    zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); dropped(e.dataTransfer.files); });
+    $("lt-export").addEventListener("click", exportAll);
+    $("lt-trash").addEventListener("toggle", () => { if ($("lt-trash").open) loadTrash(); });
+
+    // Import par nom de fichier (letters_sync), tableur d'index optionnel
+    const out = $("ug-import-msg");
+    const issues = $("lt-issues");
+    let parsed = null;
+    const read = async () => {
+      parsed = null;
+      $("ug-import").disabled = true;
+      issues.replaceChildren();
+      const index = $("lt-index").files[0], docs = $("lt-docx").files;
+      if (!docs.length) return;
+      out.className = "form-msg";
+      out.textContent = "Lecture des fichiers…";
+      try {
+        await Promise.all([A.loadScript(EXCELJS, "ExcelJS"), A.loadScript(MAMMOTH, "mammoth")]);
+        let res;
+        if (index) {
+          const wb = new window.ExcelJS.Workbook();
+          await wb.xlsx.load(await index.arrayBuffer());
+          res = await window.LetterParse.build(wb, docs, window.mammoth);
+        } else {
+          res = { rows: [], errors: [], warnings: [] };
+          for (const f of [...docs].filter((x) => /\.docx$/i.test(x.name))) {
+            const r = await window.LetterParse.fromDocx(f, window.mammoth);
+            r.warnings.forEach((w) => res.warnings.push(`${r.file} : ${w}`));
+            delete r.warnings;
+            res.rows.push(Object.assign(r, { position: res.rows.length + 1, clinic: defaultClinic(), keywords: null, note: null }));
+          }
+        }
+        issues.replaceChildren(...res.errors.map((e) => el("li", "error", e)), ...res.warnings.map((w) => el("li", null, w)));
+        if (res.errors.length) throw new Error(`${res.errors.length} erreur(s) à corriger dans le tableur`);
+        if (!res.rows.length) throw new Error("aucune lettre");
+        parsed = { rows: res.rows, name: index ? index.name : "détection automatique", hasIndex: !!index };
+        out.textContent = `${plur(res.rows.length, "lettre prête", "lettres prêtes")} à importer.` + (res.warnings.length ? ` ${plur(res.warnings.length, "remarque", "remarques")} ci-dessous.` : "");
+        $("ug-import").disabled = false;
+      } catch (err) {
+        out.className = "form-msg error";
+        out.textContent = "Import impossible : " + err.message;
+      }
+    };
+    $("lt-index").addEventListener("change", read);
+    $("lt-docx").addEventListener("change", read);
+    $("ug-import").addEventListener("click", async () => {
+      if (!parsed || !(await OnconicDialog.confirm(`Importer ${plur(parsed.rows.length, "lettre", "lettres")} ? Les lettres au même nom de fichier seront mises à jour, les autres ajoutées, rien ne sera supprimé.`, { confirmLabel: "Importer" }))) return;
+      $("ug-import").disabled = true;
+      out.className = "form-msg";
+      out.textContent = "Import en cours…";
+      const { data, error } = await sb.rpc("letters_sync", { p_rows: parsed.rows, p_source: parsed.name, p_keep_meta: !parsed.hasIndex });
+      if (error) {
+        out.className = "form-msg error";
+        out.textContent = "Import refusé : " + error.message;
+        $("ug-import").disabled = false;
+        return;
+      }
+      out.className = "form-msg ok";
+      out.textContent = `${plur(data.inserted, "ajoutée", "ajoutées")}, ${plur(data.updated, "mise à jour", "mises à jour")}, ${plur(data.unchanged, "inchangée", "inchangées")}.` + (data.absent ? ` ${plur(data.absent, "lettre en ligne ne figure", "lettres en ligne ne figurent")} pas dans cet import (conservée${data.absent > 1 ? "s" : ""}).` : "");
+      await refresh();
+    });
+  }
+
   // ----- Démarrage -----
   function wire() {
     const text = (id, key) => {
@@ -414,12 +558,16 @@
     actions = A.create({
       sb, canManage, canClinic, refresh,
       clinics: () => [...state.known],
-      lastClinic: () => state.lastClinic,
-      afterSave: (payload) => { state.lastClinic = payload.clinic; }
+      lastClinic: () => defaultClinic() || "",
+      afterSave: (payload) => {
+        state.lastClinic = payload.clinic;
+        setMsg("lt-drop-msg", `« ${payload.title} » enregistrée.`, "ok");
+      }
     });
     if (window.SplitView) sv = window.SplitView.create({ split: $("sv-split"), panel: $("sv-detail"), host: $("sv-body"), empty: $("sv-empty-tpl").content.firstElementChild.cloneNode(true), onClose: () => closeLetter() });
     readUrl();
     wire();
+    setupTools();
     $("lg-tool").hidden = false;
     $("lg-status").hidden = true;
     syncControls();

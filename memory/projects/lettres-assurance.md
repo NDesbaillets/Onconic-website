@@ -37,3 +37,6 @@ Sur ordinateur (≥ 1100 px), la liste et les filtres occupent un tiers de la fe
 - Client : `letter-parse.js` (`isDrugTable` partagée, `art71`), `lettres-actions.js` (actions sur une lettre partagées avec `lettres.js`), lecture de `lettres.js` par pages de 1000, badge « Art. 71x OAMal » réel. Lot : `LettersBulk` sur la sélection (lettres lues par groupes de 50).
 - Tests : `lettres-gestion.test.mjs`, `letter-parse.test.mjs`, `lettres-gestion-ui.mjs`.
 
+
+## Consultation seule, outils dans la gestion (09.12.2026)
+`app/lettres.html` ne sert plus qu'à consulter (recherche, filtres, aperçu, copier, Word ; plus de Modifier, Supprimer, Historique ni de zone d'administration ni de ExcelJS, JSZip, mammoth, lettres-bulk) ; l'import tableur et Word, le dépôt d'un Word, l'export de l'index complet et les lettres supprimées sont des sections repliables « Outils d'import » de `app/lettres-gestion.html` (droits par clinique inchangés), le lot par substance restant celui de la sélection.
