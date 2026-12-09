@@ -6,7 +6,7 @@
   const A = window.LettersActions;
   const { el } = A;
   const $ = (id) => document.getElementById(id);
-  const JS = "/assets/vendor/letter-editor.js?v=20261209a";
+  const JS = "/assets/vendor/letter-editor.js?v=20261209b";
   const CSS = "/assets/css/letter-editor.css?v=20261209a";
   const COLS = "id, title, clinic, html, drugs, updated_at, docx_current";
 
@@ -28,9 +28,14 @@
     if (oldD.length && !newD.length) out.push("Le tableau des médicaments n'est plus reconnu.");
     else if (oldD.length !== newD.length) out.push(`Nombre de médicaments : ${oldD.length} avant, ${newD.length} après.`);
     for (let i = 0; i < Math.min(oldD.length, newD.length); i++)
-      for (const [k, label] of [["substance", "Substance"], ["brand", "Nom commercial"], ["company", "Firme"], ["code", "Code d'indication"]])
+      for (const [k, label] of [["substance", "Substance"], ["posology", "Posologie"], ["route", "Voie"], ["brand", "Nom commercial"], ["company", "Firme"], ["code", "Code d'indication"], ["offLabel", "Hors AMM"], ["art71", "Article 71"]])
         if (t(oldD[i][k]) !== t(newD[i][k])) out.push(`${label} : « ${t(oldD[i][k])} » devient « ${t(newD[i][k])} ».`);
     return out;
+  }
+  // Tableau des médicaments d'un HTML, espaces normalisés : sert à savoir s'il a été touché (sinon les drugs stockés sont renvoyés tels quels)
+  function drugTable(html) {
+    const t = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("table")].find(window.LetterParse.isDrugTable);
+    return t ? t.outerHTML.replace(/\s+/g, " ") : "";
   }
   const fmt = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString("fr-CH")} à ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}`; };
 
@@ -46,7 +51,7 @@
   // ctx : { sb, refresh() (async : liste et panneau relus), onClose() }
   function create(ctx) {
     const { sb } = ctx;
-    let ed = null, cur = null, base = null, baseFirst = "", baseDrugs = [], plain = false, busy = false, buttons = [];
+    let ed = null, cur = null, base = null, baseFirst = "", baseDrugs = [], baseTable = "", plain = false, busy = false, buttons = [];
     const msg = (text, cls) => { const p = $("lg-edit-msg"); p.className = "form-msg" + (cls ? " " + cls : ""); p.textContent = text; };
     const isDirty = () => !!ed && ed.isDirty();
     const finalHtml = () => window.LetterParse.sanitize(ed.getHTML());
@@ -127,7 +132,10 @@
 
     // ----- Ouverture, fermeture -----
     async function load(id) {
-      const { data, error } = await sb.from("letters").select(COLS).eq("id", id).single();
+      const q = (cols) => sb.from("letters").select(cols).eq("id", id).single();
+      let { data, error } = await q(COLS);
+      // Avant la migration docx_current : colonne absente (42703), on relit sans elle et le Word est tenu pour à jour
+      if (error && error.code === "42703") { ({ data, error } = await q(COLS.replace(", docx_current", ""))); if (data) data.docx_current = true; }
       if (error || !data) throw new Error(error ? error.message : "lettre introuvable");
       return data;
     }
@@ -150,7 +158,7 @@
         buildToolbar();
         ed = window.LetterEditor.create($("lg-edit-area"), window.LetterParse.sanitize(data.html), { onChange: sync, label: "Texte de la lettre", plainPaste: () => plain });
         baseFirst = firstLine(finalHtml());
-        baseDrugs = data.drugs || [];
+        baseDrugs = data.drugs || []; baseTable = drugTable(finalHtml());
         sync();
         window.scrollTo(0, 0);
         ed.focus();
@@ -167,7 +175,7 @@
       if (!force) ctx.onClose();
     }
     async function cancel() {
-      if (!ed) return;
+      if (!ed || busy) return;
       if (isDirty() && !(await OnconicDialog.confirm("Abandonner les modifications non enregistrées du texte de cette lettre ?", { confirmLabel: "Abandonner", danger: true, title: "Modifications non enregistrées" }))) return ed.focus();
       close();
     }
@@ -178,20 +186,24 @@
       if (!isDirty()) return msg("Aucune modification à enregistrer.");
       const html = finalHtml();
       if (!html.trim()) return msg("Le texte est vide : rien n'a été enregistré.", "error");
-      const drugs = window.LetterParse.drugs(html);
-      const diff = drugDiff(baseDrugs, drugs);
+      // Tableau intact : drugs stockés renvoyés tels quels (posologie, voie, art. 71 corrigés à la main), sinon relecture du tableau
+      const tbl = drugTable(html), touched = tbl !== baseTable;
+      const drugs = touched ? window.LetterParse.drugs(html) : baseDrugs;
+      const diff = touched ? drugDiff(baseDrugs, drugs) : [];
       if (diff.length && !(await OnconicDialog.confirm(`${diff.slice(0, 8).join(" ")}${diff.length > 8 ? ` (et ${diff.length - 8} autres écarts)` : ""} Ces valeurs alimentent les filtres de la page. Enregistrer quand même ?`, { confirmLabel: "Enregistrer", title: "Tableau des médicaments modifié" }))) return ed.focus();
       const useTitle = !$("lg-edit-title-row").hidden && $("lg-edit-usetitle").checked && $("lg-edit-newtitle").value.trim();
       const reason = $("lg-edit-reason").value.trim().slice(0, 200) || null;
-      busy = true; $("lg-edit-save").disabled = true;
+      const lock = (v) => { busy = v; ["lg-edit-save", "lg-edit-cancel", "lg-edit-back"].forEach((i) => { $(i).disabled = v; }); };
+      lock(true);
       msg("Enregistrement…");
       const { data, error } = await sb.rpc("letters_save_html", { p_id: cur.id, p_html: html, p_drugs: drugs, p_title: useTitle ? $("lg-edit-newtitle").value.trim() : null, p_base: base, p_reason: reason });
-      busy = false; $("lg-edit-save").disabled = false;
+      lock(false);
       if (error) return failed(error);
       const same = data === base;
       base = data;
-      ed.setHTML(html);               // nouvelle ligne de base : l'indicateur « modifié » repart de zéro
-      baseFirst = firstLine(finalHtml()); baseDrugs = drugs;
+      baseFirst = firstLine(html); baseDrugs = drugs; baseTable = tbl;
+      // Nouvelle ligne de base seulement si rien n'a été tapé pendant l'envoi ; sinon le texte tapé reste « modifié »
+      if (finalHtml() === html) ed.setHTML(html);
       if (useTitle) { cur.title = $("lg-edit-newtitle").value.trim(); $("lg-edit-title").textContent = cur.title; }
       $("lg-edit-reason").value = "";
       sync();
@@ -232,7 +244,7 @@
         const data = await load(cur.id);
         cur = data; base = data.updated_at;
         ed.setHTML(window.LetterParse.sanitize(data.html));
-        baseFirst = firstLine(finalHtml()); baseDrugs = data.drugs || [];
+        baseFirst = firstLine(finalHtml()); baseDrugs = data.drugs || []; baseTable = drugTable(finalHtml());
         $("lg-edit-title").textContent = data.title;
         sync(); msg("Lettre rechargée.", "ok"); ed.focus();
       } catch (e) { msg("Rechargement impossible : " + e.message, "error"); }

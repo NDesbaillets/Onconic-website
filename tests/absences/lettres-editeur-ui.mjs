@@ -29,19 +29,23 @@ const S = window.__SCEN;
 const mk = (id, clinic, title, stale) => ({ id, position: id, file: 'l' + id + '.docx', title, clinic, diagnosis: 'CBNPC', markers: '', lines: ['1L'], trial: '', keywords: '', note: null, coverage: ['ls_code'],
   updated_at: '2026-12-01T10:00:00Z', docx_current: !stale, drugs: [{ substance: 'Pembrolizumab', brand: 'Keytruda', company: 'MSD', code: '21251.01', route: 'IV' }, { substance: 'Carboplatine', brand: 'Carboplatine Teva', company: 'Teva', code: 'LS, sans LIM', route: 'IV' }], html: S.body });
 const rows = [mk(1, 'Thoracique', 'Lettre fictive thoracique', false), mk(2, 'Urologie', 'Lettre fictive urologie', true), mk(3, 'Thoracique', 'Lettre fictive autre', false)];
+// Lettre 3 : posologie et voie corrigées à la main en base (le tableau relu dirait autre chose)
+Object.assign(rows[2].drugs[0], { posology: 'Posologie corrigée à la main', route: 'SC' });
 window.__rows = rows; window.__calls = []; window.__external = []; window.__csp = [];
 document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + (e.sample || '').slice(0, 70) + ' @' + (e.sourceFile || '').split('/').pop() + ':' + e.lineNumber));
 const builder = (table) => {
-  let ids = null;
+  let ids = null, cols = '';
   const run = () => {
+    // Avant la migration docx_current : la colonne n'existe pas, le serveur répond 42703 (puis succès sans la colonne)
+    if (table === 'letters' && S.legacy && /docx_current/.test(cols)) { window.__legacy = (window.__legacy || 0) + 1; return { data: null, error: { code: '42703', message: 'column letters.docx_current does not exist' } }; }
     if (table === 'letters_meta') return { data: { source_file: 'fictif.xlsx', imported_at: '2026-11-01T10:00:00Z', row_count: rows.length }, error: null };
     if (table === 'profiles') return { data: { role: 'admin' }, error: null };
     let out = table === 'letters' ? rows : [];
     if (ids) out = out.filter((r) => ids.includes(r.id));
     return { data: JSON.parse(JSON.stringify(out)), error: null };
   };
-  const q = { select: () => q, order: () => q, eq: (c, v) => { ids = [v]; return q; }, in: (c, v) => { ids = v; return q; }, range: () => q, limit: () => q,
-    single: async () => { const r = run(); return r.data.length ? { data: r.data[0], error: null } : { data: null, error: { message: 'introuvable' } }; },
+  const q = { select: (c) => { cols = c || ''; return q; }, order: () => q, eq: (c, v) => { ids = [v]; return q; }, in: (c, v) => { ids = v; return q; }, range: () => q, limit: () => q,
+    single: async () => { const r = run(); if (r.error) return r; return r.data.length ? { data: r.data[0], error: null } : { data: null, error: { message: 'introuvable' } }; },
     maybeSingle: async () => { const r = run(); return { data: r.data[0] || null, error: null }; }, then: (ok, ko) => Promise.resolve(run()).then(ok, ko) };
   return q;
 };
@@ -57,6 +61,7 @@ const sb = {
     if (name === 'letters_facets') return { data: { total: rows.length, clinics: [{ v: 'Thoracique', n: 2 }, { v: 'Urologie', n: 1 }], coverage: [{ v: 'ls_code', n: 3 }], lines: [], routes: [], substances: [], brands: [], companies: [] }, error: null };
     if (name === 'letters_history') return { data: [{ version_id: 9, n: 3 + window.__saved, action: 'update', created_at: '2026-12-05T09:30:00Z', author: 'Dre Fictive', reason: 'mise à jour', title: 'x' }], error: null };
     if (name === 'letters_save_html') {
+      if (window.__slow) await new Promise((ok) => setTimeout(ok, window.__slow));
       if (window.__conflict) return { data: null, error: { code: '40001', message: 'conflit : la lettre a été modifiée' } };
       if (window.__denied) return { data: null, error: { code: '42501', message: 'admin only : clinique non gérée (Urologie)' } };
       const r = rows.find((x) => x.id === a.p_id);
@@ -240,6 +245,51 @@ try {
   assert.equal(await g.locator('#lg-edit-title-row').isVisible(), false);
   ok('Première ligne modifiée : titre proposé, modifiable, envoyé');
 
+  // ===== drugs : tableau intact, valeurs stockées renvoyées telles quelles ; tableau touché, relecture et écarts de posologie =====
+  await g.getByRole('button', { name: '← Retour au tableau' }).click();
+  await g.locator('#lg-main').waitFor({ state: 'visible' });
+  await openEditor(g, 'Lettre fictive autre');
+  await g.locator(`${EDIT} p`, { hasText: 'Premier point' }).click();
+  await g.keyboard.press('End'); await g.keyboard.type(' sans toucher au tableau');
+  await g.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await g.waitForFunction(() => window.__calls.some((c) => c.name === 'letters_save_html' && c.args.p_id === 3));
+  assert.equal(await g.locator('dialog.oc-dialog[open]').count(), 0, 'tableau intact : aucune confirmation');
+  const kept = (await lastSave(g)).p_drugs;
+  assert.equal(kept[0].posology, 'Posologie corrigée à la main');
+  assert.equal(kept[0].route, 'SC');
+  await g.waitForFunction(() => /Enregistré/.test(document.getElementById('lg-edit-msg').textContent));
+  await g.locator(`${EDIT} td p`, { hasText: /^Teva$/ }).click();
+  await g.keyboard.press('End'); await g.keyboard.type('x');
+  await g.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await g.locator('dialog.oc-dialog[open]').waitFor();
+  assert.match(await g.locator('dialog.oc-dialog[open]').innerText(), /Posologie : « Posologie corrigée à la main » devient « 200 mg IV »/);
+  assert.match(await g.locator('dialog.oc-dialog[open]').innerText(), /Voie : « SC » devient « IV »/);
+  await dlg(g, 'Annuler');
+  await g.getByRole('button', { name: '← Retour au tableau' }).click();
+  await dlg(g, 'Abandonner');
+  await g.locator('#lg-main').waitFor({ state: 'visible' });
+  await openEditor(g, 'Titre corrigé fictif');
+  ok('drugs : tableau intact, valeurs stockées conservées ; tableau touché, relecture avec écarts de posologie et de voie');
+
+  // ===== Enregistrement lent : texte tapé pendant l'envoi conservé, boutons bloqués =====
+  await g.locator(`${EDIT} p`, { hasText: 'Zone [à compléter]' }).click();
+  await g.keyboard.press('End'); await g.keyboard.type(' envoi');
+  await g.evaluate(() => { window.__slow = 1200; });
+  await g.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await g.waitForFunction(() => document.getElementById('lg-edit-save').disabled);
+  assert.equal(await g.locator('#lg-edit-cancel').isDisabled(), true);
+  assert.equal(await g.locator('#lg-edit-back').isDisabled(), true);
+  await g.locator(`${EDIT} p`, { hasText: 'Second point' }).click();
+  await g.keyboard.press('End'); await g.keyboard.type(' tapé pendant');
+  await g.waitForFunction(() => !document.getElementById('lg-edit-save').disabled);
+  await g.evaluate(() => { window.__slow = 0; });
+  assert.match(await edHtml(g), /Second point tapé pendant/, 'texte tapé pendant l\'envoi conservé');
+  assert.equal(await g.locator('#lg-edit-dirty').innerText(), 'Modifications non enregistrées', 'le texte tapé reste à enregistrer');
+  assert.equal(await g.locator('#lg-edit-cancel').isDisabled(), false);
+  await g.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await g.waitForFunction(() => window.__calls.filter((c) => c.name === 'letters_save_html').at(-1).args.p_html.includes('tapé pendant'));
+  ok('Enregistrement lent : boutons Annuler et Retour bloqués, texte tapé pendant l\'envoi conservé puis enregistré');
+
   // ===== Conflit : trois actions, rien n'est écrasé =====
   await g.locator(`${EDIT} p`, { hasText: 'Premier point' }).click();
   await g.keyboard.press('End'); await g.keyboard.type(' conflit');
@@ -409,6 +459,27 @@ try {
   assert.equal(await cp.getByRole('button', { name: 'Télécharger le Word' }).getAttribute('title'), 'Word d\'origine, avant les dernières modifications du texte');
   assert.equal(await cp.getByRole('button', { name: 'Modifier le texte' }).count(), 0, 'pas d\'édition dans la consultation');
   ok('Consultation : bandeau et info-bulle Word périmé, aucun bouton d\'édition');
+
+  // ===== Avant la migration : docx_current absent (42703), relecture sans la colonne =====
+  const lg = await open({ width: 1440, height: 900 }, { my: null, legacy: true });
+  await openEditor(lg);
+  assert.ok(await lg.evaluate(() => window.__legacy >= 2), 'gestion et éditeur ont retenté sans la colonne');
+  assert.equal(await lg.locator(`${EDIT} table`).count(), 1, 'l\'éditeur s\'ouvre');
+  await lg.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await lg.locator('#lg-main').waitFor({ state: 'visible' });
+  assert.equal(await lg.locator('#sv-body .lt-letter').count(), 1, 'la lettre ouverte reste affichée en gestion');
+  assert.doesNotMatch(await lg.locator('#sv-body').innerText(), /ne correspond plus/);
+  const lc = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await lc.addInitScript(`window.__SCEN = ${JSON.stringify({ my: null, legacy: true, body: BODY })};` + MOCK);
+  await lc.route('**/*', (r) => (r.request().url().startsWith(BASE) ? r.continue() : r.abort()));
+  const lp = await lc.newPage();
+  lp.on('pageerror', (e) => errors.push(e.message));
+  await lp.goto(BASE + '/app/lettres.html');
+  await lp.locator('#ug-results .lt-card').first().waitFor();
+  assert.equal(await lp.locator('#ug-results .lt-card').count(), 3, 'la consultation n\'est pas vide');
+  assert.doesNotMatch(await lp.locator('#ug-results').innerText(), /ne correspond plus/);
+  assert.ok(await lp.evaluate(() => window.__legacy >= 1));
+  ok('Avant la migration (42703) : consultation, gestion et éditeur retentent sans docx_current');
 
   // ===== Téléphone =====
   const m = await open({ width: 390, height: 844 }, { my: null });

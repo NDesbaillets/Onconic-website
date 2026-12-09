@@ -230,7 +230,11 @@
 
   // ----- Lettre ouverte (panneau de droite sur ordinateur, sous le tableau sinon) -----
   async function openLetter(id, keepScroll) {
-    const { data, error } = await sb.from("letters").select("id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current").eq("id", id).single();
+    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current";
+    const q = (c) => sb.from("letters").select(c).eq("id", id).single();
+    let { data, error } = await q(cols);
+    // Avant la migration docx_current : colonne absente (42703), on relit sans elle et le Word est tenu pour à jour
+    if (error && error.code === "42703") { ({ data, error } = await q(cols.replace(", docx_current", ""))); if (data) data.docx_current = true; }
     if (error || !data) return closeLetter(true);
     state.open = id;
     if (sv && sv.desktop()) {

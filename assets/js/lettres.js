@@ -185,7 +185,10 @@
     const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current";
     const rows = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb.from("letters").select(cols).order("position").order("id").range(from, from + 999);
+      const q = (c) => sb.from("letters").select(c).order("position").order("id").range(from, from + 999);
+      let { data, error } = await q(cols);
+      // Avant la migration docx_current : colonne absente (42703), on relit sans elle et le Word est tenu pour à jour
+      if (error && error.code === "42703") { ({ data, error } = await q(cols.replace(", docx_current", ""))); (data || []).forEach((r) => { r.docx_current = true; }); }
       if (error) return null;
       rows.push(...(data || []));
       if (!data || data.length < 1000) break;
