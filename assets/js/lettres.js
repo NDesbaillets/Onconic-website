@@ -460,13 +460,18 @@
     msg.className = "form-msg"; msg.textContent = "Lecture…";
     try {
       await loadScript(MAMMOTH, "mammoth");
+      const refused = [];
+      let ok = 0;
       for (const file of docs) {
         const row = await window.LetterParse.fromDocx(file, window.mammoth);
         const existing = state.rows.find((r) => r.file === row.file);
-        if (existing && !canManage(existing)) { msg.className = "form-msg error"; msg.textContent = `« ${row.file} » existe déjà dans une clinique que vous n'administrez pas.`; continue; }
+        if (existing && !canManage(existing)) { refused.push(row.file); continue; }
         $("lt-editors").prepend(editor(row, { existing, fromDrop: true }));
+        ok++;
       }
-      msg.textContent = `${plur(docs.length, "lettre", "lettres")} à vérifier puis enregistrer.`;
+      msg.className = refused.length ? "form-msg error" : "form-msg";
+      msg.textContent = (ok ? `${plur(ok, "lettre", "lettres")} à vérifier puis enregistrer. ` : "")
+        + (refused.length ? `Refusé : ${refused.map((x) => `« ${x} »`).join(", ")} existe déjà dans une clinique que vous n'administrez pas.` : "");
     } catch (err) { msg.className = "form-msg error"; msg.textContent = "Lecture impossible : " + err.message; }
   }
 

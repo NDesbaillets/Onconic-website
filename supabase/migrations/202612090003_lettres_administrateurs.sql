@@ -67,7 +67,7 @@ create or replace function public.letters_assert_manage(p_clinic text) returns v
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if not public.letters_can_manage(p_clinic) then
-    raise exception 'admin only' using errcode = '42501';
+    raise exception 'admin only : clinique non gérée (%)', coalesce(p_clinic, 'sans clinique') using errcode = '42501';
   end if;
 end;
 $$;
