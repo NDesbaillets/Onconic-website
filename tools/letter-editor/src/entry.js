@@ -19,13 +19,16 @@ import { UndoRedo } from "@tiptap/extensions";
 
 // Aucun attribut : colspan, rowspan, colwidth, style et class sont ignorés
 const noAttrs = { addAttributes: () => ({}) };
+// Cellules : colspan, rowspan et colwidth restent des attributs internes (requis par prosemirror-tables), jamais lus ni écrits en HTML
+const hidden = (def) => ({ default: def, parseHTML: () => def, renderHTML: () => ({}) });
+const cellAttrs = { addAttributes: () => ({ colspan: hidden(1), rowspan: hidden(1), colwidth: hidden(null) }) };
 
 const extensions = [
   Document, Paragraph.extend(noAttrs), Text,
   Heading.configure({ levels: [1, 2, 3, 4] }).extend(noAttrs),
   Bold, Italic, Underline, Subscript, Superscript,
   BulletList, OrderedList, ListItem, HardBreak,
-  Table.configure({ resizable: false }), TableRow, TableCell.extend(noAttrs), TableHeader.extend(noAttrs),
+  Table.configure({ resizable: false }), TableRow, TableCell.extend(cellAttrs), TableHeader.extend(cellAttrs),
   UndoRedo
 ];
 
@@ -33,15 +36,17 @@ function create(element, html, options) {
   const opts = options || {};
   const editor = new Editor({
     element, extensions, content: html || "", editable: opts.editable !== false,
+    injectCSS: false, // la CSP interdit la balise style injectée : styles dans assets/css/letter-editor.css
     editorProps: {
       attributes: { class: "letter-editor-content", role: "textbox", "aria-multiline": "true", "aria-label": opts.label || "Texte de la lettre" },
       // Collage : texte brut seulement si demandé ; sinon le schéma filtre le HTML collé
-      handlePaste: opts.plainPaste && opts.plainPaste() ? (view, event) => {
+      handlePaste: (view, event) => {
+        if (!(opts.plainPaste && opts.plainPaste())) return false;
         const text = event.clipboardData && event.clipboardData.getData("text/plain");
         if (!text) return false;
         view.dispatch(view.state.tr.insertText(text));
         return true;
-      } : undefined
+      }
     },
     onUpdate: () => opts.onChange && opts.onChange(),
     onSelectionUpdate: () => opts.onChange && opts.onChange()
