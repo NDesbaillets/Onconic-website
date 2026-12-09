@@ -26,7 +26,7 @@
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
   <script src="/assets/js/lettres-bulk.js?v=20261204e" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres.js?v=20261209a" defer></script>
+  <script src="/assets/js/lettres.js?v=20261209b" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -103,11 +103,11 @@
             <div class="lt-subst-body" id="lt-subst-body"></div>
           </details>
           <details class="lt-bulk">
-            <summary>Import complet (remplace toutes les lettres)</summary>
-            <p class="muted">Sélectionnez toutes les lettres Word, avec ou sans tableur d'index. Sans index, les champs sont détectés automatiquement.</p>
+            <summary>Importer ou mettre à jour plusieurs lettres (par nom de fichier)</summary>
+            <p class="muted">Une lettre au même nom de fichier est mise à jour (identifiant et historique conservés), les autres sont ajoutées, aucune lettre n'est supprimée. Sans tableur d'index, seuls le texte, les médicaments et le Word sont mis à jour et les champs existants sont conservés.</p>
             <label>Tableur d'index (.xlsx, optionnel)<input type="file" id="lt-index" accept=".xlsx"></label>
             <label>Lettres Word (.docx, sélection multiple)<input type="file" id="lt-docx" accept=".docx" multiple></label>
-            <button class="btn" id="ug-import" type="button" disabled>Remplacer toutes les lettres</button>
+            <button class="btn" id="ug-import" type="button" disabled>Importer</button>
             <p class="form-msg" id="ug-import-msg" role="status" aria-live="polite"></p>
             <ul class="lt-issues" id="lt-issues"></ul>
           </details>

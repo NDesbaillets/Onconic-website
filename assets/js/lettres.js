@@ -524,7 +524,7 @@
         issues.replaceChildren(...res.errors.map((e) => el("li", "error", e)), ...res.warnings.map((w) => el("li", null, w)));
         if (res.errors.length) throw new Error(`${res.errors.length} erreur(s) à corriger dans le tableur`);
         if (!res.rows.length) throw new Error("aucune lettre");
-        parsed = { rows: res.rows, name: index ? index.name : "détection automatique" };
+        parsed = { rows: res.rows, name: index ? index.name : "détection automatique", hasIndex: !!index };
         out.textContent = `${plur(res.rows.length, "lettre prête", "lettres prêtes")} à importer.` + (res.warnings.length ? ` ${plur(res.warnings.length, "remarque", "remarques")} ci-dessous.` : "");
         $("ug-import").disabled = false;
       } catch (err) {
@@ -535,11 +535,11 @@
     $("lt-index").addEventListener("change", read);
     $("lt-docx").addEventListener("change", read);
     $("ug-import").addEventListener("click", async () => {
-      if (!parsed || !(await OnconicDialog.confirm(`Remplacer toutes les lettres par ${parsed.rows.length > 1 ? "ces " + parsed.rows.length + " lettres" : "cette lettre"} ?`, { confirmLabel: "Remplacer", danger: true }))) return;
+      if (!parsed || !(await OnconicDialog.confirm(`Importer ${plur(parsed.rows.length, "lettre", "lettres")} ? Les lettres au même nom de fichier seront mises à jour, les autres ajoutées, rien ne sera supprimé.`, { confirmLabel: "Importer" }))) return;
       $("ug-import").disabled = true;
       out.className = "form-msg";
       out.textContent = "Import en cours…";
-      const { data, error } = await sb.rpc("letters_replace", { p_rows: parsed.rows, p_source: parsed.name });
+      const { data, error } = await sb.rpc("letters_sync", { p_rows: parsed.rows, p_source: parsed.name, p_keep_meta: !parsed.hasIndex });
       if (error) {
         out.className = "form-msg error";
         out.textContent = "Import refusé : " + error.message;
@@ -547,7 +547,7 @@
         return;
       }
       out.className = "form-msg ok";
-      out.textContent = `${data} lettres importées.`;
+      out.textContent = `${plur(data.inserted, "ajoutée", "ajoutées")}, ${plur(data.updated, "mise à jour", "mises à jour")}, ${plur(data.unchanged, "inchangée", "inchangées")}. ${plur(data.absent, "lettre en ligne ne figure", "lettres en ligne ne figurent")} pas dans cet import (conservée${data.absent > 1 ? "s" : ""}).`;
       await refresh();
     });
   }
