@@ -30,7 +30,7 @@ const builder = (result) => { const q = { select: () => q, order: () => q, range
 const sb = {
   auth: { getSession: async () => ({ data: { session: { user: { id: 'me' } } } }), signOut: async () => ({ error: null }) },
   from: (t) => t === 'letters' ? builder({ data: rows, error: null }) : t === 'letters_meta' ? builder({ data: { source_file: 'fictif.xlsx', imported_at: '2026-11-01T10:00:00Z', row_count: 3 } }) : builder({ data: { role: 'clinician' } }),
-  rpc: async () => ({ data: false, error: null }),
+  rpc: async (name) => ({ data: name === 'letters_my_clinics' ? [] : false, error: null }),
 };
 window.supabase = { createClient: () => sb };`;
 

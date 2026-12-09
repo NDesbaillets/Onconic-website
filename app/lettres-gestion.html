@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co; img-src 'self' data:; style-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Gérer les lettres d'assurance · Onconic</title>
+  <link rel="icon" href="/assets/img/mark-on-light.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#001B4D">
+  <meta name="apple-mobile-web-app-title" content="Onconic">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="/assets/css/onconic.css?v=20261204g">
+  <link rel="stylesheet" href="/assets/css/dialog.css?v=20261204a">
+  <link rel="stylesheet" href="/assets/css/split-view.css?v=20261113a">
+  <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
+  <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209a">
+  <script src="/assets/js/site.js?v=20261110b" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+  <script src="/assets/js/config.js?v=20261028"></script>
+  <script src="/assets/js/letter-parse.js?v=20261209b" defer></script>
+  <script src="/assets/js/dialog.js?v=20261204b" defer></script>
+  <script src="/assets/js/lettres-bulk.js?v=20261209b" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261209b" defer></script>
+  <script src="/assets/js/split-view.js?v=20261113a" defer></script>
+  <script src="/assets/js/lettres-gestion.js?v=20261209c" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="/fr/"><img class="mark" src="/assets/img/mark-on-light.svg" alt="" width="40" height="35"><img class="wordmark" src="/assets/img/wordmark-on-light.svg" alt="Onconic" width="116" height="16"></a>
+      <button class="nav-toggle" aria-controls="nav" aria-expanded="false">Menu</button>
+      <nav class="nav" id="nav">
+        <a href="/fr/app/">The Hive</a>
+        <a href="/fr/app/compte.html">Mon compte</a>
+        <button class="btn btn-outline" id="logout" type="button">Se déconnecter</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="section ug sv lg">
+      <div class="container">
+        <p class="btn-row"><a class="btn btn-outline" id="lg-back" href="/app/lettres.html">← Consulter les lettres</a></p>
+        <span class="eyebrow">Administration des lettres</span>
+        <h1>Gérer les lettres d'assurance</h1>
+        <hr class="rule">
+        <p class="form-msg" id="lg-status" role="status">Chargement…</p>
+
+        <div id="lg-tool" hidden>
+          <p class="muted lt-help" id="lg-scope" hidden></p>
+          <form class="lg-filters" id="lg-filters" role="search" aria-label="Filtres des lettres">
+            <label class="ug-search">
+              <span class="visually-hidden">Rechercher dans les lettres (tous les mots) : titre, médicament, nom commercial, firme, étude, code d'indication</span>
+              <input id="lg-q" type="search" autocomplete="off" placeholder="Rechercher : médicament, étude, titre, code">
+            </label>
+            <div class="lg-groups">
+              <fieldset><legend>Cliniques</legend><div class="lg-checks" id="lg-f-clinics"></div></fieldset>
+              <fieldset><legend>Base de prise en charge</legend><div class="lg-checks" id="lg-f-coverage"></div></fieldset>
+              <fieldset><legend>Ligne thérapeutique</legend><div class="lg-checks" id="lg-f-lines"></div></fieldset>
+              <fieldset><legend>Voie d'administration</legend><div class="lg-checks" id="lg-f-routes"></div></fieldset>
+            </div>
+            <div class="lt-fields lg-fields">
+              <label>Substance<input id="lg-sub" type="search" autocomplete="off" list="lg-dl-substances" placeholder="ex. pembrolizumab"></label>
+              <label>Substance associée<input id="lg-co" type="search" autocomplete="off" list="lg-dl-substances" placeholder="ex. carboplatine"></label>
+              <label>Nom commercial<input id="lg-brand" type="search" autocomplete="off" list="lg-dl-brands" placeholder="ex. Keytruda"></label>
+              <label>Firme<input id="lg-company" type="search" autocomplete="off" list="lg-dl-companies" placeholder="ex. MSD"></label>
+              <label>Diagnostic<input id="lg-dx" type="search" autocomplete="off" list="dx-list" placeholder="ex. CBNPC"></label>
+              <label>Marqueur<input id="lg-mk" type="search" autocomplete="off" list="mk-list" placeholder="ex. EGFR"></label>
+            </div>
+            <datalist id="lg-dl-substances"></datalist>
+            <datalist id="lg-dl-brands"></datalist>
+            <datalist id="lg-dl-companies"></datalist>
+            <datalist id="dx-list"></datalist>
+            <datalist id="mk-list"></datalist>
+            <div class="btn-row"><button class="btn btn-outline" id="lg-reset" type="button">Réinitialiser</button></div>
+          </form>
+
+          <p class="muted" id="lg-count" role="status" aria-live="polite"></p>
+
+          <div class="lg-bar" role="toolbar" aria-label="Actions sur la sélection">
+            <span class="lg-selcount" id="lg-selcount" role="status" aria-live="polite">Aucune lettre sélectionnée</span>
+            <button class="btn btn-outline" id="lg-selall" type="button" disabled>Sélectionner les résultats</button>
+            <button class="btn btn-outline" id="lg-selnone" type="button" disabled>Tout désélectionner</button>
+            <button class="btn" id="lg-bulk-open" type="button" disabled>Changer le nom commercial ou la firme</button>
+            <button class="btn btn-outline" id="lg-export" type="button" disabled>Exporter l'index (.xlsx)</button>
+            <button class="btn btn-outline" id="lg-integrity" type="button">Rapport d'intégrité</button>
+          </div>
+          <p class="form-msg" id="lg-selmsg" role="status" aria-live="polite"></p>
+
+          <div class="sv-split" id="sv-split">
+            <div class="sv-left">
+              <div class="lg-wrap" id="lg-table-wrap" role="region" aria-label="Liste des lettres" tabindex="0" hidden>
+                <table class="lg-table">
+                  <caption class="visually-hidden">Lettres d'assurance : titre, clinique, substances, base de prise en charge, lignes, dernière modification</caption>
+                  <thead>
+                    <tr id="lg-head">
+                      <th scope="col" class="lg-c-sel"><label class="lg-pick"><input type="checkbox" id="lg-pickpage" aria-label="Sélectionner les lettres de cette page"></label></th>
+                      <th scope="col" data-sort="position" aria-sort="none"><button type="button" class="lg-sortbtn">N°</button></th>
+                      <th scope="col" data-sort="title" aria-sort="none"><button type="button" class="lg-sortbtn">Titre</button></th>
+                      <th scope="col" data-sort="clinic" aria-sort="none"><button type="button" class="lg-sortbtn">Clinique</button></th>
+                      <th scope="col">Substances (firme)</th>
+                      <th scope="col">Base de prise en charge</th>
+                      <th scope="col">Lignes</th>
+                      <th scope="col" data-sort="updated_at" aria-sort="none"><button type="button" class="lg-sortbtn">Modifiée</button></th>
+                    </tr>
+                  </thead>
+                  <tbody id="lg-body"></tbody>
+                </table>
+              </div>
+              <div class="btn-row lg-pager" id="lg-pager" hidden>
+                <button class="btn btn-outline" id="lg-prev" type="button">← Précédente</button>
+                <span id="lg-page-info" role="status" aria-live="polite"></span>
+                <button class="btn btn-outline" id="lg-next" type="button">Suivante →</button>
+              </div>
+            </div>
+            <aside class="sv-detail" id="sv-detail" aria-label="Lettre">
+              <div class="sv-bar"><span class="muted">Lettre</span><button class="btn btn-outline sv-close" type="button">Fermer ✕</button></div>
+              <div class="sv-body" id="sv-body"></div>
+            </aside>
+          </div>
+          <template id="sv-empty-tpl"><div class="sv-empty"><p class="sv-empty-title">Sélectionnez une lettre</p><p>Cliquez sur un titre pour l'ouvrir ici : copier, télécharger le Word, modifier les champs, historique, suppression.</p></div></template>
+
+          <div class="lg-inline card" id="lg-inline" hidden></div>
+
+          <details class="lt-bulk" id="lg-bulk" hidden>
+            <summary>Changer le nom commercial ou la firme d'une substance (lettres sélectionnées)</summary>
+            <p class="muted" id="lg-bulk-info" role="status" aria-live="polite"></p>
+            <div class="lt-subst-body" id="lt-subst-body"></div>
+          </details>
+
+          <section class="ug-admin lg-tools" id="lg-tools" aria-labelledby="lg-tools-h">
+            <span class="eyebrow">Outils d'import</span>
+            <h2 id="lg-tools-h">Ajouter, importer, exporter, restaurer</h2>
+            <details class="lt-bulk" id="lg-t-import">
+              <summary>Importer des lettres (tableur et Word)</summary>
+              <p class="muted">Une lettre au même nom de fichier est mise à jour (identifiant et historique conservés), les autres sont ajoutées, aucune lettre n'est supprimée. Sans tableur d'index, seuls le texte, les médicaments et le Word sont mis à jour et les champs existants sont conservés.</p>
+              <label>Tableur d'index (.xlsx, optionnel)<input type="file" id="lt-index" accept=".xlsx"></label>
+              <label>Lettres Word (.docx, sélection multiple)<input type="file" id="lt-docx" accept=".docx" multiple></label>
+              <button class="btn" id="ug-import" type="button" disabled>Importer</button>
+              <p class="form-msg" id="ug-import-msg" role="status" aria-live="polite"></p>
+              <ul class="lt-issues" id="lt-issues"></ul>
+            </details>
+            <details class="lt-bulk" id="lg-t-drop">
+              <summary>Déposer un Word comme nouvelle version ou nouvelle lettre</summary>
+              <div class="lt-drop" id="lt-drop" role="button" tabindex="0">
+                <strong>Glissez ici une ou plusieurs lettres Word</strong>
+                <span>ou cliquez pour les choisir (.docx)</span>
+              </div>
+              <input type="file" id="lt-drop-input" accept=".docx" multiple hidden>
+              <p class="muted lt-help">Les champs sont préremplis à partir de chaque lettre : vérifiez-les puis enregistrez. Une lettre portant le même nom de fichier remplace l'existante et garde ses champs. Pour corriger une lettre déjà en ligne, ouvrez-la dans le tableau et cliquez sur « Modifier ».</p>
+              <div id="lt-editors"></div>
+              <p class="form-msg" id="lt-drop-msg" role="status" aria-live="polite"></p>
+            </details>
+            <details class="lt-bulk" id="lg-t-export">
+              <summary>Exporter l'index complet (.xlsx)</summary>
+              <p class="muted">Toutes les lettres, sans le texte ni le Word. Pour exporter seulement une sélection, utilisez le bouton de la barre d'actions.</p>
+              <div class="btn-row"><button class="btn btn-outline" id="lt-export" type="button">Exporter l'index complet (.xlsx)</button></div>
+              <p class="form-msg" id="lt-export-msg" role="status" aria-live="polite"></p>
+            </details>
+            <details class="lt-bulk" id="lt-trash">
+              <summary>Lettres supprimées</summary>
+              <div id="lt-trash-body"></div>
+            </details>
+          </section>
+
+          <section class="card lg-integrity" id="lg-integrity-out" aria-label="Rapport d'intégrité" hidden></section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <span>© 2026 Onconic · Lausanne, Suisse</span>
+      <span class="motto">ONCOLOGY MADE ICONIC</span>
+      <span class="footer-links"><a href="/fr/mentions-legales.html">Mentions légales</a> · <a href="/fr/confidentialite.html">Confidentialité</a> · <a href="mailto:contact@onconic.ch">contact@onconic.ch</a></span>
+    </div>
+  </footer>
+  <script src="/assets/js/tools-menu.js?v=20261204b" defer></script>
+</body>
+</html>

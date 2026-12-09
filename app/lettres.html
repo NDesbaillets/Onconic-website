@@ -22,11 +22,11 @@
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
-  <script src="/assets/js/letter-parse.js?v=20261209a" defer></script>
+  <script src="/assets/js/letter-parse.js?v=20261209b" defer></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
-  <script src="/assets/js/lettres-bulk.js?v=20261204e" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261209b" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres.js?v=20261209e" defer></script>
+  <script src="/assets/js/lettres.js?v=20261209g" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -48,6 +48,7 @@
         <span class="eyebrow">Outil des médecins</span>
         <h1>Lettres d'assurance</h1>
         <hr class="rule">
+        <p class="btn-row"><a class="btn" id="lt-manage" href="/app/lettres-gestion.html" hidden>Gérer les lettres</a></p>
         <p class="form-msg" id="ug-status" role="status">Chargement…</p>
 
         <div id="ug-tool" hidden>
@@ -78,40 +79,6 @@
           </div>
           <p class="muted ug-source" id="ug-source"></p>
           <template id="sv-empty-tpl"><div class="sv-empty"><p class="sv-empty-title">Sélectionnez une lettre</p><p>La lettre s'ouvre ici : copier le texte, télécharger le Word. Cherchez par médicament, étude, code d'indication, ou filtrez par clinique, diagnostic, marqueur, ligne et voie.</p></div></template>
-        </div>
-
-        <div class="card ug-admin" id="ug-admin" hidden>
-          <span class="eyebrow">Administration</span>
-          <h2>Ajouter ou mettre à jour des lettres</h2>
-          <p class="muted lt-help" id="lt-scope" hidden></p>
-          <div class="lt-drop" id="lt-drop" role="button" tabindex="0">
-            <strong>Glissez ici une ou plusieurs lettres Word</strong>
-            <span>ou cliquez pour les choisir (.docx)</span>
-          </div>
-          <input type="file" id="lt-drop-input" accept=".docx" multiple hidden>
-          <p class="muted lt-help">Les champs sont préremplis à partir de chaque lettre : vérifiez-les puis enregistrez. Une lettre portant le même nom de fichier remplace l'existante et garde ses champs. Pour corriger une lettre déjà en ligne, ouvrez-la et cliquez sur « Modifier ».</p>
-          <div id="lt-editors"></div>
-          <p class="form-msg" id="lt-drop-msg" role="status" aria-live="polite"></p>
-          <div class="btn-row">
-            <button class="btn btn-outline" id="lt-export" type="button">Exporter l'index (.xlsx)</button>
-          </div>
-          <details class="lt-bulk" id="lt-trash">
-            <summary>Lettres supprimées</summary>
-            <div id="lt-trash-body"></div>
-          </details>
-          <details class="lt-bulk" id="lt-subst">
-            <summary>Changer le nom commercial ou la firme d'une substance (en bloc)</summary>
-            <div class="lt-subst-body" id="lt-subst-body"></div>
-          </details>
-          <details class="lt-bulk">
-            <summary>Importer ou mettre à jour plusieurs lettres (par nom de fichier)</summary>
-            <p class="muted">Une lettre au même nom de fichier est mise à jour (identifiant et historique conservés), les autres sont ajoutées, aucune lettre n'est supprimée. Sans tableur d'index, seuls le texte, les médicaments et le Word sont mis à jour et les champs existants sont conservés.</p>
-            <label>Tableur d'index (.xlsx, optionnel)<input type="file" id="lt-index" accept=".xlsx"></label>
-            <label>Lettres Word (.docx, sélection multiple)<input type="file" id="lt-docx" accept=".docx" multiple></label>
-            <button class="btn" id="ug-import" type="button" disabled>Importer</button>
-            <p class="form-msg" id="ug-import-msg" role="status" aria-live="polite"></p>
-            <ul class="lt-issues" id="lt-issues"></ul>
-          </details>
         </div>
       </div>
     </section>
