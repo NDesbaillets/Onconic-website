@@ -19,17 +19,18 @@
   <link rel="stylesheet" href="/assets/css/dialog.css?v=20261204a">
   <link rel="stylesheet" href="/assets/css/split-view.css?v=20261113a">
   <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
-  <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209b">
+  <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209c">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/letter-parse.js?v=20261209b" defer></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
-  <script src="/assets/js/lettres-bulk.js?v=20261209b" defer></script>
-  <script src="/assets/js/lettres-actions.js?v=20261209c" defer></script>
+  <script src="/assets/js/lettres-bulk.js?v=20261209d" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261209e" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
   <script src="/assets/js/lettres-editeur.js?v=20261209b" defer></script>
-  <script src="/assets/js/lettres-gestion.js?v=20261209e" defer></script>
+  <script src="/assets/js/lettres-lots.js?v=20261209a" defer></script>
+  <script src="/assets/js/lettres-gestion.js?v=20261209g" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -89,7 +90,7 @@
             <span class="lg-selcount" id="lg-selcount" role="status" aria-live="polite">Aucune lettre sélectionnée</span>
             <button class="btn btn-outline" id="lg-selall" type="button" disabled>Sélectionner les résultats</button>
             <button class="btn btn-outline" id="lg-selnone" type="button" disabled>Tout désélectionner</button>
-            <button class="btn" id="lg-bulk-open" type="button" disabled>Changer le nom commercial ou la firme</button>
+            <button class="btn" id="lg-bulk-open" type="button" disabled>Modifier en lot</button>
             <button class="btn btn-outline" id="lg-export" type="button" disabled>Exporter l'index (.xlsx)</button>
             <button class="btn btn-outline" id="lg-integrity" type="button">Rapport d'intégrité</button>
           </div>
@@ -131,7 +132,7 @@
           <div class="lg-inline card" id="lg-inline" hidden></div>
 
           <details class="lt-bulk" id="lg-bulk" hidden>
-            <summary>Changer le nom commercial ou la firme d'une substance (lettres sélectionnées)</summary>
+            <summary>Modifier les lettres sélectionnées en lot</summary>
             <p class="muted" id="lg-bulk-info" role="status" aria-live="polite"></p>
             <div class="lt-subst-body" id="lt-subst-body"></div>
           </details>
@@ -168,6 +169,11 @@
             <details class="lt-bulk" id="lt-trash">
               <summary>Lettres supprimées</summary>
               <div id="lt-trash-body"></div>
+            </details>
+            <details class="lt-bulk" id="lg-t-batches">
+              <summary>Historique des lots</summary>
+              <p class="muted">Chaque opération en lot porte un numéro. « Annuler ce lot » remet les lettres dans leur état d'avant, sans réécrire l'historique, et ne touche pas une lettre modifiée depuis.</p>
+              <div id="lg-batches-body"></div>
             </details>
           </section>
 

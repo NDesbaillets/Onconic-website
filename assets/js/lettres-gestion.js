@@ -1,6 +1,6 @@
 // Lettres d'assurance : page de gestion (administrateurs globaux ou par clinique).
 // Filtres et tableau paginé via les RPC letters_list, letters_facets et letters_ids (la RLS de lecture s'applique) ;
-// sélection persistante, lot nom commercial / firme sur la sélection, export, rapport d'intégrité, outils d'import (tableur et Word, dépôt, export complet, corbeille).
+// sélection persistante, opérations en lot sur la sélection (lettres-bulk.js) et historique des lots avec annulation (lettres-lots.js), export, rapport d'intégrité, outils d'import (tableur et Word, dépôt, export complet, corbeille).
 // Le serveur contrôle tous les droits : l'interface ne limite que ce qui est affiché ou proposé.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
@@ -19,7 +19,7 @@
   const INTEGRITY = [["no_drugs", "Sans médicament reconnu"], ["no_clinic", "Sans clinique"], ["no_line", "Sans ligne thérapeutique"],
     ["coverage_autre", "Base de prise en charge « autre »"], ["dup_file", "Noms de fichier en double"],
     ["dup_title", "Titres identiques dans une même clinique"], ["dup_position", "Positions en double"],
-    ["word_stale", "Word d'origine périmé (texte modifié depuis)"]];
+    ["word_stale", "Word d'origine périmé (texte modifié depuis)"], ["batch_open", "Lots interrompus (ouverts depuis plus d'une heure)"]];
   // Filtre -> paramètre d'adresse ; les listes sont séparées par des virgules
   const PARAMS = { q: "q", clinics: "clinic", coverage: "cov", lines: "line", routes: "route", substance: "sub", co_substance: "co",
     brand: "brand", company: "company", diagnosis: "dx", marker: "mk",
@@ -31,7 +31,8 @@
 
   // my : null = toutes les cliniques ; liste = cliniques gérées
   const state = { f: empty(), sort: "title", page: 0, sel: new Set(), my: [], total: 0, rows: [], open: null, known: new Set(), seq: 0, lastClinic: "", facets: null };
-  let sv = null, bulkApi = null, bulkRows = [], actions = null, selSig = "", textEditor = null;
+  let sv = null, bulkApi = null, bulkRows = [], actions = null, selSig = "", textEditor = null, lots = null;
+  const BULK_COLS = "id, title, clinic, drugs, html, updated_at, lines, trial, keywords, note, diagnosis, markers";
 
   const canClinic = (c) => state.my === null || (!!c && state.my.some((m) => norm(m) === norm(c)));
   const canManage = (r) => canClinic(r.clinic);
@@ -197,8 +198,9 @@
     if (bulkApi) bulkApi.reset();
     $("lg-bulk").hidden = true;
   }
+  const selSigOf = () => [...state.sel].sort((a, b) => a - b).join(",");
   function renderSel() {
-    const sig = [...state.sel].sort((a, b) => a - b).join(",");
+    const sig = selSigOf();
     if (sig !== selSig) { selSig = sig; resetBulk(); }
     const n = state.sel.size;
     $("lg-selcount").textContent = n ? `${plur(n, "lettre sélectionnée", "lettres sélectionnées")}` : "Aucune lettre sélectionnée";
@@ -294,10 +296,11 @@
     const box = $("lg-bulk");
     box.hidden = false; box.open = true;
     box.scrollIntoView({ block: "nearest" });
+    if (state.sel.size > 500) { $("lg-bulk-info").textContent = `Un lot porte sur 500 lettres au plus : ${plur(state.sel.size, "lettre sélectionnée", "lettres sélectionnées")}. Réduisez la sélection.`; return; }
     $("lg-bulk-info").textContent = "Chargement des lettres sélectionnées…";
     const sig = selSig;
     try {
-      const rows = await fetchSelection("id, title, clinic, drugs, html", (i, n) => { $("lg-bulk-info").textContent = `Chargement des lettres sélectionnées : ${i} sur ${n}…`; });
+      const rows = await fetchSelection(BULK_COLS, (i, n) => { $("lg-bulk-info").textContent = `Chargement des lettres sélectionnées : ${i} sur ${n}…`; });
       if (sig !== selSig) return;   // la sélection a changé pendant la lecture
       bulkRows = rows;
     } catch (e) { $("lg-bulk-info").textContent = "Lecture impossible : " + e.message; return; }
@@ -306,7 +309,16 @@
     if (!bulkApi) {
       bulkApi = window.LettersBulk.init({
         sb, getRows: () => bulkRows, sanitize: (h) => window.LetterParse.sanitize(h),
-        refresh: async () => { await refresh(); bulkRows = await fetchSelection("id, title, clinic, drugs, html"); }
+        clinicOptions: (sel, current, officialOnly) => actions.clinicOptions(sel, current, officialOnly),
+        undoBatch: (id) => (lots ? lots.undo(id) : Promise.resolve()),
+        onBatch: () => { if (lots && $("lg-t-batches").open) lots.reload(); },
+        // Après un lot : liste relue ; la sélection ne garde que les lettres qui existent encore, sans refermer le rapport
+        refresh: async () => {
+          await refresh();
+          bulkRows = await fetchSelection(BULK_COLS);
+          if (bulkRows.length !== state.sel.size) { state.sel = new Set(bulkRows.map((r) => r.id)); selSig = selSigOf(); renderSel(); }
+          $("lg-bulk-info").textContent = `Le changement porte sur ${plur(bulkRows.length, "lettre sélectionnée", "lettres sélectionnées")}.`;
+        }
       });
     } else bulkApi.reset();
   }
@@ -334,6 +346,7 @@
     close.addEventListener("click", () => { out.hidden = true; });
     out.replaceChildren(el("h2", null, "Rapport d'intégrité"), close);
     for (const [key, label] of INTEGRITY) {
+      if (key === "batch_open" && !data[key]) continue;   // avant la migration des lots : catégorie absente
       const c = data[key] || { n: 0, items: [] };
       const d = el("details", "lt-bulk");
       if (c.n) d.open = true;
@@ -342,6 +355,23 @@
         const ul = el("ul", "lt-issues");
         c.items.forEach((x) => {
           const li = el("li");
+          if (key === "batch_open") {
+            li.append(`Lot n° ${x.id} : ${x.title}, ${x.clinic || "sans clinique"}, ouvert le ${(() => { const d = new Date(x.file); return isNaN(d) ? "date inconnue" : d.toLocaleDateString("fr-CH"); })()} `);
+            if (state.my === null) {
+              const cl = el("button", "btn btn-outline", "Clôturer");
+              cl.type = "button";
+              cl.setAttribute("aria-label", `Clôturer le lot n° ${x.id}`);
+              cl.addEventListener("click", async () => {
+                cl.disabled = true;
+                const { error: e } = await sb.rpc("letters_batch_close", { p_batch: x.id });
+                if (e) { cl.disabled = false; return OnconicDialog.alert("Clôture refusée : " + e.message, { title: "Action impossible" }); }
+                await integrity();
+              });
+              li.append(cl);
+            }
+            ul.append(li);
+            return;
+          }
           const b = el("button", "lg-open", x.title);
           b.type = "button";
           b.addEventListener("click", () => openLetter(x.id));
@@ -436,6 +466,7 @@
     zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); dropped(e.dataTransfer.files); });
     $("lt-export").addEventListener("click", exportAll);
     $("lt-trash").addEventListener("toggle", () => { if ($("lt-trash").open) loadTrash(); });
+    $("lg-t-batches").addEventListener("toggle", () => { if ($("lg-t-batches").open && lots) lots.load(); });
 
     // Import par nom de fichier (letters_sync), tableur d'index optionnel
     const out = $("ug-import-msg");
@@ -571,6 +602,7 @@
       }
     });
     if (window.LettersEditor) textEditor = window.LettersEditor.create({ sb, refresh, onClose: () => { const b = document.querySelector("#lg-body .lg-open[aria-current]") || document.querySelector("#lg-body .lg-open"); if (b) b.focus(); } });
+    if (window.LettersLots) lots = window.LettersLots.create({ sb, my: () => state.my, refresh });
     if (window.SplitView) sv = window.SplitView.create({ split: $("sv-split"), panel: $("sv-detail"), host: $("sv-body"), empty: $("sv-empty-tpl").content.firstElementChild.cloneNode(true), onClose: () => closeLetter() });
     readUrl();
     wire();

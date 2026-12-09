@@ -121,7 +121,10 @@
       const ul = el("ul", "lt-issues");
       (data || []).forEach((v, i) => {
         const d = new Date(v.created_at);
-        const li = el("li", null, `Version ${v.n} : ${d.toLocaleDateString("fr-CH")} ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}, ${v.author || "système"}, ${v.reason || "modification"} `);
+        // Version créée par un lot : « lot n° X : description » (le motif la contient déjà ; sinon le numéro est ajouté)
+        const reason = v.reason || "modification";
+        const lot = v.batch_id && !reason.includes(`lot n° ${v.batch_id}`) ? ` (lot n° ${v.batch_id})` : "";
+        const li = el("li", null, `Version ${v.n} : ${d.toLocaleDateString("fr-CH")} ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}, ${v.author || "système"}, ${reason}${lot} `);
         if (i) {
           const btn = el("button", "btn btn-outline", "Restaurer");
           btn.type = "button";
@@ -134,9 +137,9 @@
     }
 
     // Sélecteur de clinique du formulaire : seulement les cliniques que l'on administre
-    function clinicOptions(sel, current) {
+    function clinicOptions(sel, current, officialOnly) {   // officialOnly : lots, la destination doit figurer dans la liste officielle
       const known = new Set(BLOCS.flatMap(([, l]) => l).map(norm));
-      const others = [...new Set(ctx.clinics().filter((c) => c && !known.has(norm(c))))].sort();
+      const others = officialOnly ? [] : [...new Set(ctx.clinics().filter((c) => c && !known.has(norm(c))))].sort();
       const groups = BLOCS.concat(others.length ? [["Autres", others]] : []).map(([bloc, list]) => [bloc, list.filter(ctx.canClinic)]).filter(([, list]) => list.length).map(([bloc, list]) => {
         const g = el("optgroup");
         g.label = bloc;
