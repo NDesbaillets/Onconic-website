@@ -236,11 +236,10 @@ begin
     if not found then v_skipped := v_skipped || jsonb_build_object('id', v_id, 'reason', 'introuvable'); continue; end if;
     if not public.letters_can_manage(l.clinic) then v_skipped := v_skipped || jsonb_build_object('id', v_id, 'reason', 'droit'); continue; end if;
     if l.updated_at is distinct from v_base then v_skipped := v_skipped || jsonb_build_object('id', v_id, 'reason', 'conflit'); continue; end if;
-    v_keys := v_keys || public.letters_clinic_key(l.clinic);
-
     if coalesce(it ->> 'delete', 'false') = 'true' then
       perform set_config('onconic.letter_reason', v_reason, true);
       perform set_config('onconic.letter_batch', b.id::text, true);
+      v_keys := v_keys || public.letters_clinic_key(l.clinic);
       delete from public.letters where id = l.id;
       perform set_config('onconic.letter_batch', '', true);
       v_applied := v_applied + 1;
@@ -261,6 +260,7 @@ begin
     end if;
     if it ? 'docx' and jsonb_typeof(it -> 'docx') = 'string' then n_docx := it ->> 'docx'; end if;
     f := it -> 'fields';
+    if jsonb_typeof(f) = 'null' then f := null; end if;
     if f is not null and jsonb_typeof(f) <> 'object' then raise exception 'champs invalides' using errcode = '22023'; end if;
     for fk in select jsonb_object_keys(f) loop
       if fk <> all (c_fields) then raise exception 'champ non autorisé : %', fk using errcode = '22023'; end if;
@@ -276,7 +276,7 @@ begin
         if jsonb_typeof(f -> 'lines') <> 'array' or exists (select 1 from jsonb_array_elements(f -> 'lines') x where jsonb_typeof(x) <> 'string' or (x #>> '{}') <> all (c_lines)) then
           raise exception 'ligne thérapeutique inconnue' using errcode = '22023';
         end if;
-        n_lines := array(select distinct x #>> '{}' from jsonb_array_elements(f -> 'lines') x order by 1);
+        n_lines := array(select c from unnest(c_lines) c where c in (select x #>> '{}' from jsonb_array_elements(f -> 'lines') x));
       else
         if jsonb_typeof(f -> fk) not in ('string', 'null') or char_length(coalesce(f ->> fk, '')) > 4000 then raise exception 'valeur invalide pour %', fk using errcode = '22023'; end if;
         if fk = 'trial' then n_trial := nullif(btrim(f ->> fk), '');
@@ -293,6 +293,7 @@ begin
       v_skipped := v_skipped || jsonb_build_object('id', v_id, 'reason', 'identique');
       continue;
     end if;
+    v_keys := v_keys || public.letters_clinic_key(l.clinic);
     perform set_config('onconic.letter_reason', v_reason, true);
     perform set_config('onconic.letter_batch', b.id::text, true);
     update public.letters set html = n_html, drugs = n_drugs, docx = n_docx, clinic = n_clinic, lines = n_lines, trial = n_trial,
@@ -395,7 +396,7 @@ returns jsonb language plpgsql security definer set search_path = public, pg_tem
 declare
   b public.letter_batches;
   r record;
-  v_ok int := 0; v_failed bigint[] := '{}'; v_mod bigint[]; v_forb int; v_left int; v_status text;
+  v_ok int := 0; v_failed bigint[] := '{}'; v_late bigint[] := '{}'; v_mod bigint[]; v_forb int; v_left int; v_status text;
   v_summary jsonb;
 begin
   if not public.letters_is_admin_any() then raise exception 'admin only' using errcode = '42501'; end if;
@@ -403,6 +404,11 @@ begin
   if not found or not public.letters_batch_visible(b.clinics, b.created_by) then raise exception 'lot introuvable'; end if;
   perform set_config('onconic.letter_batch', '', true);
   for r in select * from public.letters_batch_classify(p_batch) where allowed and state = 'restorable' order by letter_id loop
+    perform 1 from public.letters where id = r.letter_id for update;   -- verrou, puis revérification d'une version intercalée depuis le classement
+    if exists (select 1 from public.letter_versions u where u.letter_id = r.letter_id and u.batch_id is distinct from p_batch
+               and u.n > (select min(m.n) from public.letter_versions m where m.letter_id = r.letter_id and m.batch_id = p_batch)) then
+      v_late := v_late || r.letter_id; continue;
+    end if;
     begin
       perform public.letters_restore_apply(r.prev_id, 'annulation du lot n° ' || p_batch);
       v_ok := v_ok + 1;
@@ -414,6 +420,7 @@ begin
     count(*) filter (where not allowed and state <> 'already'),
     count(*) filter (where state <> 'already')
   into v_mod, v_forb, v_left from public.letters_batch_classify(p_batch);
+  v_mod := (select coalesce(array_agg(x order by x), '{}') from unnest(v_mod || v_late) x);
   v_summary := jsonb_build_object('restored', v_ok, 'modified_since', to_jsonb(v_mod), 'failed', to_jsonb(v_failed), 'forbidden', v_forb);
   v_status := case when v_left = 0 then 'undone' else 'partly_undone' end;
   if v_ok > 0 then
@@ -468,7 +475,7 @@ begin
   -- Lot interrompu : id = numéro du lot, title = description, clinic = cliniques touchées, file = date de création
   return v_res || jsonb_build_object('batch_open', (
     select jsonb_build_object('n', count(*), 'items', coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'title', x.label,
-      'clinic', array_to_string(x.clinics, ', '), 'file', x.created_at::text) order by x.id) filter (where x.rn <= 500), '[]'::jsonb))
+      'clinic', array_to_string(x.clinics, ', '), 'file', x.created_at) order by x.id) filter (where x.rn <= 500), '[]'::jsonb))
     from (select b.*, row_number() over (order by b.id) as rn from public.letter_batches b
           where b.status = 'open' and b.created_at < now() - interval '1 hour' and public.letters_batch_visible(b.clinics, b.created_by)) x));
 end;

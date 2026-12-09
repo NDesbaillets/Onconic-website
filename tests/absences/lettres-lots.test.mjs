@@ -315,6 +315,56 @@ test('lettres : lots et annulation (étape 4)', async (t) => {
       await refuse('select letters_batch_undo_preview(999999)', [], /lot introuvable/);
     });
 
+    await t.test('relecture : version intercalée pendant l\'annulation, ordre des lignes, fields nul, clinics, lot 1 puis lot 2', async () => {
+      await db.exec('reset role');
+      for (const [i, f] of ['z1', 'z2', 'z3', 'z4'].entries())
+        await db.query('insert into letters (position,file,title,clinic,lines,drugs,html,docx) values ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [2000 + i, `${f}.docx`, `Lettre ${f}`, 'Thoracique', ['1L'], '[]', `<p>${f}</p>`, 'W-' + f]);
+      await as(1);
+      // version intercalée : un déclencheur modifie z2 au moment où z1 est restaurée (z2 était classée restaurable)
+      const bid = await begin('text_replace', 'Intercalée', 2);
+      const [z1, z2] = [await idOf('z1'), await idOf('z2')];
+      await apply(bid, [await item('z1', { html: '<p>z1 lot</p>' }), await item('z2', { html: '<p>z2 lot</p>' })]);
+      await db.query('select letters_batch_close($1)', [bid]);
+      await db.exec('reset role');
+      await db.exec(`create function public.tmp_interleave() returns trigger language plpgsql as $$ begin
+        if new.id = ${z1} and new.html = '<p>z1</p>' then update public.letters set note = 'intercalée' where id = ${z2}; end if; return null; end $$;
+        create trigger tmp_interleave after update on public.letters for each row execute function public.tmp_interleave();`);
+      await as(1);
+      const u = JSON.parse(await one('select letters_batch_undo($1)::text', [bid]));
+      await db.exec('reset role');
+      await db.exec('drop trigger tmp_interleave on public.letters; drop function public.tmp_interleave()');
+      assert.deepEqual([u.restored, u.modified_since, u.failed], [1, [z2], []]);
+      assert.equal(await one('select html from letters where id=$1', [z2]), '<p>z2 lot</p>');
+      assert.equal(await one('select html from letters where id=$1', [z1]), '<p>z1</p>');
+      await as(1);
+      // ordre des lignes : celui de c_lines, pas l'ordre alphabétique
+      const b2 = await begin('fields', 'Lignes', 1);
+      await apply(b2, [await item('z3', { fields: { lines: ['3L', 'adj', '1L', 'neoadj', '1L'] } })]);
+      assert.deepEqual(await one("select lines from letters where file='z3.docx'"), ['neoadj', 'adj', '1L', '3L']);
+      // fields nul : traité comme absent (aucune exception), lettre identique ignorée
+      const r = await apply(b2, [await item('z4', { fields: null })]);
+      assert.deepEqual(r.skipped.map((x) => x.reason), ['identique']);
+      const r2 = await apply(b2, [await item('z4', { html: '<p>z4 bis</p>', fields: null })]);
+      assert.equal(r2.applied, 1);
+      // clinics : une lettre ignorée en identique n'ajoute pas sa clinique
+      const b3 = await begin('fields', 'Clinics', 1);
+      await apply(b3, [await item('c', { fields: { note: await one("select coalesce(note,'') from letters where file='c.docx'") || null } })]);
+      assert.deepEqual(await one('select clinics from letter_batches where id=$1', [b3]), []);
+      await db.query('select letters_batch_close($1)', [b2]); await db.query('select letters_batch_close($1)', [b3]);
+      // lot 1, lot 2, annulation du lot 2, puis du lot 1 : la lettre reste « modifiée depuis » (limite acceptée)
+      const l1 = await begin('text_replace', 'Lot 1', 1);
+      await apply(l1, [await item('z1', { html: '<p>lot 1</p>' })]);
+      await db.query('select letters_batch_close($1)', [l1]);
+      const l2 = await begin('text_replace', 'Lot 2', 1);
+      await apply(l2, [await item('z1', { html: '<p>lot 2</p>' })]);
+      await db.query('select letters_batch_close($1)', [l2]);
+      assert.equal(JSON.parse(await one('select letters_batch_undo($1)::text', [l2])).restored, 1);
+      assert.equal(await one('select html from letters where id=$1', [z1]), '<p>lot 1</p>');
+      const u1 = JSON.parse(await one('select letters_batch_undo($1)::text', [l1]));
+      assert.deepEqual([u1.restored, u1.modified_since, u1.status], [0, [z1], 'closed']);
+    });
+
     await t.test('administrateur par clinique : n\'annule que ses lettres, ne voit pas les autres dans le détail', async () => {
       await as(1);
       const bid = await begin('text_replace', 'Deux cliniques', 2);

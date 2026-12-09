@@ -309,7 +309,7 @@
     if (!bulkApi) {
       bulkApi = window.LettersBulk.init({
         sb, getRows: () => bulkRows, sanitize: (h) => window.LetterParse.sanitize(h),
-        clinicOptions: (sel, current) => actions.clinicOptions(sel, current),
+        clinicOptions: (sel, current, officialOnly) => actions.clinicOptions(sel, current, officialOnly),
         undoBatch: (id) => (lots ? lots.undo(id) : Promise.resolve()),
         onBatch: () => { if (lots && $("lg-t-batches").open) lots.reload(); },
         // Après un lot : liste relue ; la sélection ne garde que les lettres qui existent encore, sans refermer le rapport
@@ -356,7 +356,7 @@
         c.items.forEach((x) => {
           const li = el("li");
           if (key === "batch_open") {
-            li.append(`Lot n° ${x.id} : ${x.title}, ${x.clinic || "sans clinique"}, ouvert le ${new Date(x.file).toLocaleDateString("fr-CH")} `);
+            li.append(`Lot n° ${x.id} : ${x.title}, ${x.clinic || "sans clinique"}, ouvert le ${(() => { const d = new Date(x.file); return isNaN(d) ? "date inconnue" : d.toLocaleDateString("fr-CH"); })()} `);
             if (state.my === null) {
               const cl = el("button", "btn btn-outline", "Clôturer");
               cl.type = "button";

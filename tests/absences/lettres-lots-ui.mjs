@@ -25,7 +25,7 @@ const S = window.__SCEN;
 const rows = Array.from({ length: S.n }, (_, i) => {
   const id = i + 1, keytruda = i % 4 === 0, substance = keytruda ? 'pembrolizumab' : 'osimertinib', code = i % 2 ? '21251.01' : 'LS, sans LIM';
   return { id, position: id, file: 'l' + id + '.docx', title: 'Lettre ' + String(id).padStart(3, '0') + ' ' + substance, clinic: ['Thoracique', 'Urologie', 'Sénologie'][i % 3],
-    diagnosis: 'CBNPC', markers: '', lines: ['1L'], trial: 'ESSAI ' + id, keywords: 'alpha ; beta', note: i % 5 === 0 ? 'Remarque ' + id : null, coverage: ['ls_code'], updated_at: '2026-12-01T10:00:00.' + String(100000 + id) + '+00:00',
+    diagnosis: 'CBNPC', markers: '', lines: ['1L'], trial: 'ESSAI ' + id, keywords: 'alpha ; beta', note: i % 5 === 0 ? 'Remarque ' + id : null, coverage: ['ls_code'], docx: S.noDocx ? null : 'AAAA', updated_at: '2026-12-01T10:00:00.' + String(100000 + id) + '+00:00',
     drugs: [{ substance, brand: keytruda ? 'Keytruda' : 'Tagrisso', company: 'Firme fictive', code, route: 'IV' }],
     html: '<table><tr><th>Substance</th><th>Nom commercial</th><th>Code d’indication</th></tr><tr><td><p>' + substance + '</p></td><td><p>' + (keytruda ? 'Keytruda' : 'Tagrisso') + '</p><p>Firme fictive</p></td><td><p>' + code + '</p></td></tr></table><p>Texte de la lettre ' + id + ' : le keytruda reste en première ligne.</p>' };
 });
@@ -56,7 +56,7 @@ const sb = {
     if (name === 'letters_is_admin_any') return { data: true, error: null };
     if (name === 'letters_my_clinics') return { data: S.my, error: null };
     if (name === 'letters_list') { const hit = rows.filter((r) => match(r, f)); return { data: hit.slice(a.p_offset, a.p_offset + a.p_limit).map((r) => ({ ...r, html: undefined, total: hit.length })), error: null }; }
-    if (name === 'letters_facets') return { data: { total: rows.length, clinics: [{ v: 'Thoracique', n: 20 }, { v: 'Urologie', n: 20 }, { v: 'Sénologie', n: 20 }], coverage: [], lines: [], routes: [], substances: [], brands: [], companies: [] }, error: null };
+    if (name === 'letters_facets') return { data: { total: rows.length, clinics: [{ v: 'Thoracique', n: 20 }, { v: 'Urologie', n: 20 }, { v: 'Sénologie', n: 20 }].concat(S.extraClinic ? [{ v: S.extraClinic, n: 1 }] : []), coverage: [], lines: [], routes: [], substances: [], brands: [], companies: [] }, error: null };
     if (name === 'letters_ids') return { data: rows.filter((r) => match(r, { ...f, managed: true })).map((r) => r.id), error: null };
     if (name === 'letters_integrity') return { data: { no_drugs: { n: 0, items: [] }, batch_open: { n: 1, items: [{ id: 31, title: 'Lot interrompu fictif', clinic: 'thoracique', file: '2026-12-09T08:00:00Z' }] } }, error: null };
     if (name === 'letters_history') return { data: [{ version_id: 5, n: 2, action: 'update', created_at: '2026-12-09T10:00:00Z', author: 'Test', reason: 'lot n° 12 : Keytruda fictif', title: 'x', batch_id: 12 }, { version_id: 4, n: 1, action: 'insert', created_at: '2026-12-01T10:00:00Z', author: null, reason: 'état initial', title: 'x', batch_id: null }], error: null };
@@ -173,6 +173,7 @@ try {
   await waitReport(p, 'Lot n° 12');
   assert.match(await report(p).innerText(), /Lot n° 12 : 59 lettres modifiées, 1 ignorée\./);
   assert.match(await report(p).innerText(), /Lettre 003 osimertinib : modifiée par quelqu'un d'autre depuis l'aperçu/);
+  assert.equal((await report(p).innerText()).split('Lettre 003 osimertinib').length - 1, 1, 'lettre ignorée : absente de la liste Word non modifié');
   assert.deepEqual((await calls(p, 'letters_batch_apply')).map((c) => c.args.p_items.length), [25, 25, 10]);
   assert.equal(await p.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), false, 'avertissement retiré après l\'application');
   assert.equal(await p.getByRole('button', { name: 'Aperçu' }).isDisabled(), false);
@@ -397,6 +398,30 @@ try {
   await k.locator('#lg-integrity-out summary', { hasText: 'Lots interrompus' }).waitFor();
   assert.equal(await k.getByRole('button', { name: /Clôturer le lot/ }).count(), 0, 'clôture réservée à l\'administrateur global');
   ok('Administrateur par clinique : destinations limitées, boutons « Annuler ce lot » seulement sur les lots de ses cliniques, pas de clôture');
+
+  // ===== 9b. Destination : clinique hors liste officielle absente ; Word : pas de promesse pour les lettres sans Word ni ignorées =====
+  const x = await open({ width: 1440, height: 900 }, { extraClinic: 'Clinique hors liste' });
+  await selectAll(x, 60);
+  await op(x, 'fields');
+  const dests2 = await x.locator(`${SUB} select[aria-label="Clinique de destination"] option`).allInnerTexts();
+  assert.ok(dests2.includes('Thoracique') && !dests2.includes('Clinique hors liste'), 'destination limitée à la liste officielle');
+  const nw = await open({ width: 1440, height: 900 }, { noDocx: true });
+  await selectAll(nw, 60);
+  await op(nw, 'text_replace');
+  await nw.fill(`${SUB} input[aria-label="Texte à rechercher"]`, 'Texte de la lettre');
+  await nw.fill(`${SUB} input[aria-label="Remplacer par"]`, 'Corps');
+  await preview(nw); await applyBtn(nw).click(); await confirmDialog(nw, 'Appliquer');
+  await waitReport(nw, 'Lot n° 12');
+  assert.doesNotMatch(await report(nw).innerText(), /Word non modifié|périmé/, 'lettres sans Word : rien à signaler');
+  const sp = await x.evaluate(() => {
+    const big = (i) => ({ id: i, docx: 'A'.repeat(300 * 1024) });
+    const parts = window.LettersBulk.splitPackets(Array.from({ length: 60 }, (_, i) => big(i)));
+    const solo = window.LettersBulk.splitPackets([big(1), { id: 2, docx: 'A'.repeat(6 * 1024 * 1024) }, big(3)]);
+    return { sizes: parts.map((q) => q.length), max: Math.max(...parts.map((q) => JSON.stringify(q).length)), total: parts.flat().length, solo: solo.map((q) => q.length), few: window.LettersBulk.splitPackets(Array.from({ length: 60 }, (_, i) => ({ id: i }))).map((q) => q.length) };
+  });
+  assert.ok(sp.max <= 5 * 1024 * 1024 + 1024 && sp.total === 60 && Math.max(...sp.sizes) <= 25, 'aucun paquet de Word ne dépasse 5 Mo');
+  assert.deepEqual(sp.solo, [1, 1, 1], 'une lettre trop grosse part seule'); assert.deepEqual(sp.few, [25, 25, 10]);
+  ok('Destination limitée à la liste officielle, lettres sans Word non signalées, découpage des paquets par taille (lettres de 300 Ko)');
 
   // ===== 10. Migration non appliquée : pages utilisables, section et application explicites =====
   const m = await open({ width: 1440, height: 900 }, { noMigration: true });

@@ -164,7 +164,18 @@
   function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   const button = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); return b; };
   const plur = (n, one, many) => `${n} ${n > 1 ? many : one}`;
-  const MAX_LETTERS = 500, MAX_DELETE = 200, PACKET = 25;
+  const MAX_LETTERS = 500, MAX_DELETE = 200, PACKET = 25, PACKET_BYTES = 5 * 1024 * 1024;   // le serveur refuse au-delà de 8 Mo
+  // Découpe des éléments en paquets de 25 au plus et de 5 Mo (JSON) au plus ; une lettre plus grosse part seule
+  function splitPackets(items, maxN = PACKET, maxBytes = PACKET_BYTES) {
+    const out = []; let cur = [], size = 0;
+    for (const it of items) {
+      const n = JSON.stringify(it).length;
+      if (cur.length && (cur.length >= maxN || size + n > maxBytes)) { out.push(cur); cur = []; size = 0; }
+      cur.push(it); size += n;
+    }
+    if (cur.length) out.push(cur);
+    return out;
+  }
   const REASONS = { conflit: "modifiée par quelqu'un d'autre depuis l'aperçu", droit: "droit refusé (clinique que vous n'administrez pas)", introuvable: "introuvable (supprimée entre-temps)", identique: "identique (rien à changer)" };
   const splitList = (v) => String(v || "").split(";").map((x) => x.trim()).filter(Boolean);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -343,7 +354,7 @@
         const which = select("Champ à modifier", [["clinic", "Clinique (déplacer)"], ["lines", "Lignes thérapeutiques"], ["trial", "Étude de référence"], ["keywords", "Mots-clés"], ["note", "Remarque interne"], ["diagnosis", "Diagnostic"], ["markers", "Marqueurs"]]);
         const holder = el("div", "lt-bulk-grid");
         const dest = el("select"); dest.setAttribute("aria-label", "Clinique de destination");
-        ctx.clinicOptions(dest, "");
+        ctx.clinicOptions(dest, "", true);
         const mode = select("Action", [["add", "Ajouter"], ["remove", "Retirer"]]);
         const lineSel = select("Ligne thérapeutique", L().LINES.map(([v, t]) => [v, t]));
         const word = field("Mot-clé", "Mot-clé", 200);
@@ -489,6 +500,7 @@
         last = error;
         if (error.code) break;
       }
+      if (last.code === "22023" && /volumineux|invalide : 1 à 25/.test(last.message || "")) throw new Error("un paquet de lettres est trop volumineux pour le serveur (" + last.message + ")");
       throw last;
     }
     async function apply() {
@@ -508,6 +520,7 @@
       progText.textContent = "Ouverture du lot…";
       let batch = null, applied = 0, stopped = null;
       const skipped = [], wordMiss = [];
+      const sk = new Set();
       const title = new Map(chosen.map((p) => [p.r.id, p.r.title]));
       try {
         const begin = await sb.rpc("letters_batch_begin", { p_kind: kind, p_label: label, p_params: op.params(), p_total: chosen.length });
@@ -522,7 +535,7 @@
             if (error) throw error;
             data.forEach((d) => words.set(d.id, d.docx));
           }
-          const items = [];
+          const items = [], miss = [];
           for (const p of part) {
             const it = { id: p.r.id, base: p.r.updated_at };
             if (p.patch.delete) it.delete = true;
@@ -530,13 +543,17 @@
             if (p.patch.fields) it.fields = p.patch.fields;
             if (p.docx) {
               const w = words.get(p.r.id) ? await patchDocx(words.get(p.r.id), p.docx).catch(() => ({ changed: false })) : { changed: false };
-              if (w.changed) it.docx = w.base64; else wordMiss.push(p.r.title);
+              if (w.changed) it.docx = w.base64; else if (words.get(p.r.id)) miss.push(p.r);   // sans Word, rien à signaler
             }
             items.push(it);
           }
-          const res = await sendPacket(batch, items);
-          applied += res.applied;
-          skipped.push(...res.skipped);
+          for (const sub of splitPackets(items)) {
+            const res = await sendPacket(batch, sub);
+            applied += res.applied;
+            skipped.push(...res.skipped);
+            res.skipped.forEach((s) => sk.add(s.id));
+          }
+          miss.filter((r) => !sk.has(r.id)).forEach((r) => wordMiss.push(r.title));   // lettres ignorées par le serveur : texte inchangé
           bar.value = k + 1;
         }
       } catch (e) { stopped = e.message || String(e); }
@@ -564,7 +581,7 @@
       if (r.wordMiss.length) {
         const ul = el("ul", "lt-issues");
         r.wordMiss.forEach((t) => ul.append(el("li", null, t)));
-        items.push(el("h3", "lt-bulk-h", "Word non modifié"), el("p", "muted", "Le texte a changé mais pas le fichier Word : il sera signalé périmé (à vérifier ou à réimporter)."), ul);
+        items.push(el("h3", "lt-bulk-h", "Word non modifié"), el("p", "muted", "Le texte a changé mais pas le fichier Word, qui sera signalé périmé (à vérifier ou à réimporter)."), ul);
       }
       if (r.batch != null && r.applied > 0 && ctx.undoBatch) items.push(button("Annuler ce lot", "btn btn-outline lt-danger lg-undo", async () => { await ctx.undoBatch(r.batch); }));
       report.replaceChildren(...items);
@@ -574,5 +591,5 @@
     return { reset: () => { if (!busy) { report.replaceChildren(); setOp(); } } };
   }
 
-  root.LettersBulk = { init, patchHtml, patchDocx, replaceInNodes, findHits, norm };
+  root.LettersBulk = { init, splitPackets, patchHtml, patchDocx, replaceInNodes, findHits, norm };
 })(window);

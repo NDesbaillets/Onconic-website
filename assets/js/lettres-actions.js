@@ -137,9 +137,9 @@
     }
 
     // Sélecteur de clinique du formulaire : seulement les cliniques que l'on administre
-    function clinicOptions(sel, current) {
+    function clinicOptions(sel, current, officialOnly) {   // officialOnly : lots, la destination doit figurer dans la liste officielle
       const known = new Set(BLOCS.flatMap(([, l]) => l).map(norm));
-      const others = [...new Set(ctx.clinics().filter((c) => c && !known.has(norm(c))))].sort();
+      const others = officialOnly ? [] : [...new Set(ctx.clinics().filter((c) => c && !known.has(norm(c))))].sort();
       const groups = BLOCS.concat(others.length ? [["Autres", others]] : []).map(([bloc, list]) => [bloc, list.filter(ctx.canClinic)]).filter(([, list]) => list.length).map(([bloc, list]) => {
         const g = el("optgroup");
         g.label = bloc;
