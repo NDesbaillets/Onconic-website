@@ -60,7 +60,7 @@
   }
 
   // ctx : { sb, canManage(r), canClinic(c), clinics() (cliniques connues), lastClinic(), refresh() (async),
-  //         afterSave(payload) (après un enregistrement du formulaire) }
+  //         afterSave(payload) (après un enregistrement du formulaire), editText(r) (facultatif : ouvre l'éditeur du texte) }
   function create(ctx) {
     const { sb } = ctx;
 
@@ -244,15 +244,25 @@
     function detail(r) {
       const b = el("div", "ug-body");
       if (r.note) b.append(el("p", "ug-note ug-attn", r.note));
+      // Texte modifié depuis le dépôt du Word : le Word reste disponible, mais ne reflète plus le texte
+      const stale = r.docx_current === false;
+      if (stale) b.append(el("p", "ug-note ug-attn", "Le Word enregistré ne correspond plus au texte modifié."));
       const actions = el("div", "btn-row lt-actions");
       const copyBtn = el("button", "btn btn-navy ug-copy", "Copier la lettre");
       copyBtn.type = "button";
       copyBtn.addEventListener("click", () => copy(r, copyBtn));
       const dl = el("button", "btn btn-outline ug-copy", "Télécharger le Word");
       dl.type = "button";
+      if (stale) dl.title = "Word d'origine, avant les dernières modifications du texte";
       dl.addEventListener("click", () => download(r, dl));
       actions.append(copyBtn, dl);
       if (ctx.canManage(r)) {
+        if (ctx.editText) {
+          const text = el("button", "btn btn-outline ug-copy", "Modifier le texte");
+          text.type = "button";
+          text.addEventListener("click", () => ctx.editText(r));
+          actions.append(text);
+        }
         const edit = el("button", "btn btn-outline ug-copy", "Modifier");
         edit.type = "button";
         edit.addEventListener("click", () => { if (!b.querySelector(".lt-editor")) b.insertBefore(editor(r, { existing: r }), actions.nextSibling); });

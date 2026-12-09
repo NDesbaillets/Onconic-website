@@ -19,16 +19,17 @@
   <link rel="stylesheet" href="/assets/css/dialog.css?v=20261204a">
   <link rel="stylesheet" href="/assets/css/split-view.css?v=20261113a">
   <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
-  <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209a">
+  <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209b">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/letter-parse.js?v=20261209b" defer></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
   <script src="/assets/js/lettres-bulk.js?v=20261209b" defer></script>
-  <script src="/assets/js/lettres-actions.js?v=20261209b" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261209c" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres-gestion.js?v=20261209c" defer></script>
+  <script src="/assets/js/lettres-editeur.js?v=20261209a" defer></script>
+  <script src="/assets/js/lettres-gestion.js?v=20261209d" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -54,6 +55,7 @@
 
         <div id="lg-tool" hidden>
           <p class="muted lt-help" id="lg-scope" hidden></p>
+          <div id="lg-main">
           <form class="lg-filters" id="lg-filters" role="search" aria-label="Filtres des lettres">
             <label class="ug-search">
               <span class="visually-hidden">Rechercher dans les lettres (tous les mots) : titre, médicament, nom commercial, firme, étude, code d'indication</span>
@@ -170,6 +172,39 @@
           </section>
 
           <section class="card lg-integrity" id="lg-integrity-out" aria-label="Rapport d'intégrité" hidden></section>
+          </div>
+
+          <section class="lg-edit" id="lg-edit" aria-labelledby="lg-edit-title" hidden>
+            <p class="btn-row"><button class="btn btn-outline" id="lg-edit-back" type="button">← Retour au tableau</button></p>
+            <span class="eyebrow">Modification du texte</span>
+            <h2 id="lg-edit-title"></h2>
+            <p class="muted" id="lg-edit-meta"></p>
+            <p class="form-msg" id="lg-edit-msg" role="status" aria-live="polite"></p>
+            <div class="lg-edit-toolbar" id="lg-edit-toolbar" role="toolbar" aria-label="Mise en forme du texte"></div>
+            <div class="lg-edit-area" id="lg-edit-area"></div>
+            <div class="lg-edit-foot">
+              <p class="lg-edit-dirty" id="lg-edit-dirty" role="status">Aucune modification</p>
+              <div class="lg-edit-titlerow" id="lg-edit-title-row" hidden>
+                <label class="lg-edit-check"><input type="checkbox" id="lg-edit-usetitle" checked> Mettre à jour le titre d'après la première ligne</label>
+                <label>Nouveau titre<input id="lg-edit-newtitle" autocomplete="off"></label>
+              </div>
+              <label>Motif de la modification (facultatif)<input id="lg-edit-reason" maxlength="200" autocomplete="off" placeholder="ex. mise à jour de la limitation LS"></label>
+              <div class="btn-row"><button class="btn" id="lg-edit-save" type="button">Enregistrer</button><button class="btn btn-outline" id="lg-edit-cancel" type="button">Annuler</button></div>
+            </div>
+          </section>
+
+          <dialog class="oc-dialog" id="lg-conflict" aria-labelledby="lg-conflict-t" aria-describedby="lg-conflict-m">
+            <div class="oc-dialog-box">
+              <h2 id="lg-conflict-t">Lettre modifiée par une autre personne</h2>
+              <p id="lg-conflict-m"></p>
+              <p class="muted" id="lg-conflict-note" role="status"></p>
+              <div class="oc-dialog-actions">
+                <button class="btn btn-outline" id="lg-conflict-copy" type="button">Copier mon texte</button>
+                <button class="btn btn-outline lt-danger" id="lg-conflict-reload" type="button">Recharger la lettre</button>
+                <button class="btn" id="lg-conflict-stay" type="button">Rester dans l'éditeur</button>
+              </div>
+            </div>
+          </dialog>
         </div>
       </div>
     </section>

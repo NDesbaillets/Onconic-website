@@ -173,7 +173,7 @@ try {
   await g.locator('#sv-body .lt-letter').waitFor();
   assert.match(await g.locator('#sv-body').innerText(), /Texte de la lettre/);
   assert.ok(await g.getByRole('button', { name: 'Copier la lettre' }).isVisible());
-  assert.ok(await g.getByRole('button', { name: 'Modifier' }).isVisible() && await g.getByRole('button', { name: 'Historique' }).isVisible());
+  assert.ok(await g.getByRole('button', { name: 'Modifier', exact: true }).isVisible() && await g.getByRole('button', { name: 'Historique' }).isVisible());
   assert.equal(await g.locator('#lg-body tr.is-active').count(), 1);
   // Flèche bas : ligne suivante
   await g.locator('#lg-body .lg-open').first().focus();

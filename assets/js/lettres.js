@@ -182,7 +182,7 @@
   // ----- Chargement -----
   // Lecture par pages de 1000 (limite de l'API) jusqu'à épuisement : aucune lettre ne disparaît au-delà de 1000
   async function loadRows() {
-    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html";
+    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current";
     const rows = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from("letters").select(cols).order("position").order("id").range(from, from + 999);
