@@ -420,7 +420,7 @@ begin
     count(*) filter (where not allowed and state <> 'already'),
     count(*) filter (where state <> 'already')
   into v_mod, v_forb, v_left from public.letters_batch_classify(p_batch);
-  v_mod := (select coalesce(array_agg(x order by x), '{}') from unnest(v_mod || v_late) x);
+  v_mod := (select coalesce(array_agg(distinct x order by x), '{}') from unnest(v_mod || v_late) x);
   v_summary := jsonb_build_object('restored', v_ok, 'modified_since', to_jsonb(v_mod), 'failed', to_jsonb(v_failed), 'forbidden', v_forb);
   v_status := case when v_left = 0 then 'undone' else 'partly_undone' end;
   if v_ok > 0 then
