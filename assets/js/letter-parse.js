@@ -198,7 +198,7 @@
     return btoa(s);
   }
 
-  // files : FileList des .docx ; renvoie les lignes prêtes pour letters_replace et la liste des problèmes
+  // files : FileList des .docx ; renvoie les lignes prêtes pour letters_sync et la liste des problèmes
   async function build(wb, files, mammoth) {
     const index = readIndex(wb);
     const byName = new Map([...files].filter((f) => /\.docx$/i.test(f.name)).map((f) => [nfc(f.name), f]));

@@ -143,7 +143,10 @@
       const del = el("button", "btn btn-outline ug-copy lt-danger", "Supprimer");
       del.type = "button";
       del.addEventListener("click", () => remove(r));
-      actions.append(edit, del);
+      const hist = el("button", "btn btn-outline ug-copy", "Historique");
+      hist.type = "button";
+      hist.addEventListener("click", () => history(r, b, actions));
+      actions.append(edit, del, hist);
     }
     const letter = el("article", "lt-letter");
     // HTML déjà nettoyé à l'import ; nettoyé encore ici par sécurité
@@ -391,6 +394,58 @@
     await refresh();
   }
 
+  // Restauration d'une version (lettre existante ou supprimée) ; true si faite
+  async function restore(versionId, title, what) {
+    if (!(await OnconicDialog.confirm(`Restaurer ${what} de la lettre « ${title} » ?`, { confirmLabel: "Restaurer" }))) return false;
+    const { error } = await sb.rpc("letters_restore", { p_version_id: versionId });
+    if (error) { await OnconicDialog.alert("Restauration refusée : " + error.message, { title: "Action impossible" }); return false; }
+    await refresh();
+    return true;
+  }
+
+  // Historique des versions d'une lettre, sous les boutons (admin)
+  async function history(r, b, actions) {
+    const old = b.querySelector(".lt-history");
+    if (old) return old.remove();
+    const box = el("div", "lt-history", "Chargement…");
+    b.insertBefore(box, actions.nextSibling);
+    const { data, error } = await sb.rpc("letters_history", { p_letter: r.id });
+    if (error) { box.className = "lt-history form-msg error"; box.textContent = "Historique indisponible : " + error.message; return; }
+    const ul = el("ul", "lt-issues");
+    (data || []).forEach((v, i) => {
+      const d = new Date(v.created_at);
+      const li = el("li", null, `Version ${v.n} : ${d.toLocaleDateString("fr-CH")} ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}, ${v.author || "système"}, ${v.reason || "modification"} `);
+      if (i) {
+        const btn = el("button", "btn btn-outline", "Restaurer");
+        btn.type = "button";
+        btn.addEventListener("click", () => restore(v.version_id, r.title, `la version ${v.n}`));
+        li.append(btn);
+      }
+      ul.append(li);
+    });
+    box.replaceChildren(ul);
+  }
+
+  // Lettres supprimées (admin) : liste chargée à l'ouverture
+  async function loadTrash() {
+    const box = $("lt-trash-body");
+    box.textContent = "Chargement…";
+    const { data, error } = await sb.rpc("letters_trash");
+    if (error) { box.className = "form-msg error"; box.textContent = "Lecture impossible : " + error.message; return; }
+    box.className = "";
+    if (!data.length) { box.textContent = "Aucune lettre supprimée."; return; }
+    const ul = el("ul", "lt-issues");
+    data.forEach((v) => {
+      const li = el("li", null, `${v.title}${v.clinic ? " (" + v.clinic + ")" : ""}, supprimée le ${new Date(v.created_at).toLocaleDateString("fr-CH")} par ${v.author || "système"} `);
+      const btn = el("button", "btn btn-outline", "Restaurer");
+      btn.type = "button";
+      btn.addEventListener("click", async () => { if (await restore(v.version_id, v.title, "la dernière version")) loadTrash(); });
+      li.append(btn);
+      ul.append(li);
+    });
+    box.replaceChildren(ul);
+  }
+
   async function dropped(files) {
     const docs = [...files].filter((f) => /\.docx$/i.test(f.name));
     const msg = $("lt-drop-msg");
@@ -434,6 +489,7 @@
     zone.addEventListener("dragleave", () => zone.classList.remove("over"));
     zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); dropped(e.dataTransfer.files); });
     $("lt-export").addEventListener("click", exportIndex);
+    $("lt-trash").addEventListener("toggle", () => { if ($("lt-trash").open) loadTrash(); });
     // Changement en bloc du nom commercial ou de la firme d'une substance
     if (window.LettersBulk) window.LettersBulk.init({ sb, getRows: () => state.rows, refresh, sanitize: (h) => window.LetterParse.sanitize(h) });
 
@@ -468,7 +524,7 @@
         issues.replaceChildren(...res.errors.map((e) => el("li", "error", e)), ...res.warnings.map((w) => el("li", null, w)));
         if (res.errors.length) throw new Error(`${res.errors.length} erreur(s) à corriger dans le tableur`);
         if (!res.rows.length) throw new Error("aucune lettre");
-        parsed = { rows: res.rows, name: index ? index.name : "détection automatique" };
+        parsed = { rows: res.rows, name: index ? index.name : "détection automatique", hasIndex: !!index };
         out.textContent = `${plur(res.rows.length, "lettre prête", "lettres prêtes")} à importer.` + (res.warnings.length ? ` ${plur(res.warnings.length, "remarque", "remarques")} ci-dessous.` : "");
         $("ug-import").disabled = false;
       } catch (err) {
@@ -479,11 +535,11 @@
     $("lt-index").addEventListener("change", read);
     $("lt-docx").addEventListener("change", read);
     $("ug-import").addEventListener("click", async () => {
-      if (!parsed || !(await OnconicDialog.confirm(`Remplacer toutes les lettres par ${parsed.rows.length > 1 ? "ces " + parsed.rows.length + " lettres" : "cette lettre"} ?`, { confirmLabel: "Remplacer", danger: true }))) return;
+      if (!parsed || !(await OnconicDialog.confirm(`Importer ${plur(parsed.rows.length, "lettre", "lettres")} ? Les lettres au même nom de fichier seront mises à jour, les autres ajoutées, rien ne sera supprimé.`, { confirmLabel: "Importer" }))) return;
       $("ug-import").disabled = true;
       out.className = "form-msg";
       out.textContent = "Import en cours…";
-      const { data, error } = await sb.rpc("letters_replace", { p_rows: parsed.rows, p_source: parsed.name });
+      const { data, error } = await sb.rpc("letters_sync", { p_rows: parsed.rows, p_source: parsed.name, p_keep_meta: !parsed.hasIndex });
       if (error) {
         out.className = "form-msg error";
         out.textContent = "Import refusé : " + error.message;
@@ -491,7 +547,7 @@
         return;
       }
       out.className = "form-msg ok";
-      out.textContent = `${data} lettres importées.`;
+      out.textContent = `${plur(data.inserted, "ajoutée", "ajoutées")}, ${plur(data.updated, "mise à jour", "mises à jour")}, ${plur(data.unchanged, "inchangée", "inchangées")}.` + (data.absent ? ` ${plur(data.absent, "lettre en ligne ne figure", "lettres en ligne ne figurent")} pas dans cet import (conservée${data.absent > 1 ? "s" : ""}).` : "");
       await refresh();
     });
   }
