@@ -278,7 +278,7 @@ try {
   await d.locator('.lt-cmp').waitFor();
   assert.match(await d.locator('.lt-word-view').innerText(), /Les (deux textes|mots) sont identiques/);
   await d.getByRole('button', { name: 'Enregistrer le Word seulement' }).click();
-  await d.waitForFunction(() => /texte inchangé/.test(document.getElementById('lg-selmsg').textContent));
+  await d.waitForFunction(() => /aucun écart de mots : la lettre reste à jour/.test(document.getElementById('lg-selmsg').textContent));
   assert.equal((await wordSaves(d))[2].args.p_html, page_html(6), 'texte identique : le texte actuel est renvoyé, le Word reste à jour');
   ok('Dépôt : refus .txt, faux .docx et plus de 20 Mo ; comparaison côte à côte avec ajouts et suppressions, légende, tableau des médicaments ; Annuler sans écriture ; Word et texte (motif, base, nom de fichier intact) ; Word seulement (texte non envoyé, lettre périmée)');
 

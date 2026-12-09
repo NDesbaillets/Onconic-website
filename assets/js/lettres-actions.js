@@ -230,7 +230,7 @@
         if (!res.tooLong) kids.push(window.LetterDiff.legend(document), window.LetterDiff.render(res, { doc: document }));
         const dc = drugsTable(va.drugs || [], vb.drugs || []);
         if (dc.changes) { const w = el("div", "lg-wrap"); w.append(dc.table); kids.push(el("h4", null, "Médicaments"), w); }
-        if (vb.docx_same === false && vb.label !== "texte actuel") kids.push(el("p", "muted", `Le Word a été remplacé dans la ${vb.label}.`));
+        if (vb.docx_same === false && vb.label !== "texte actuel") kids.push(el("p", "muted", `Le Word de la ${vb.label} est différent de celui de la version précédente.`));
         kids.push(el("p", "muted", "Le Word se compare par son texte : seul le texte de la lettre est comparé ici."));
         out.replaceChildren(...kids);
       } catch (e) { out.replaceChildren(el("p", "form-msg error", "Comparaison impossible : " + (e.message || e))); }
@@ -354,9 +354,10 @@
           if (withText && lostTable && !(await OnconicDialog.confirm("Le tableau des médicaments n'est plus reconnu : la liste des médicaments indexés de la lettre sera vidée. Enregistrer quand même ?", { confirmLabel: "Enregistrer", danger: true, title: "Tableau des médicaments" }))) return;
           trigger.disabled = true; p.say("Enregistrement…");
           // Word seul : le texte reste ; s'il n'y a aucun écart de mots, le texte actuel est renvoyé pour que le Word reste « à jour »
-          const args = withText ? { p_html: parsed.html, p_drugs: parsed.drugs } : { p_html: res.tooLong || res.added || res.removed ? null : fresh.html, p_drugs: null };
+          const keepsCurrent = !withText && !(res.tooLong || res.added || res.removed);
+          const args = withText ? { p_html: parsed.html, p_drugs: parsed.drugs } : { p_html: keepsCurrent ? fresh.html : null, p_drugs: null };
           const { error } = await sb.rpc("letters_save_word", Object.assign({ p_id: r.id, p_docx: parsed.docx, p_base: fresh.updated_at, p_reason: reason }, args));
-          if (!error) { if (ctx.say) ctx.say(`Word déposé sur « ${r.title} »${withText ? " avec son texte" : " (texte inchangé : la lettre est signalée « Word périmé »)"}.`, "ok"); return ctx.refresh(); }
+          if (!error) { if (ctx.say) ctx.say(`Word déposé sur « ${r.title} »${withText ? " avec son texte" : keepsCurrent ? " (aucun écart de mots : la lettre reste à jour)" : " (texte inchangé : la lettre est signalée « Word périmé »)"}.`, "ok"); return ctx.refresh(); }
           trigger.disabled = false;
           if (error.code !== "40001" && !/conflit/.test(error.message || "")) return p.say(writeError(error), "error");
           p.say("Enregistrement refusé : la lettre a été modifiée par une autre personne. Rien n'a été écrasé.", "error");

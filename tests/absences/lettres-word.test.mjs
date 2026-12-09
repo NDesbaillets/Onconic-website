@@ -290,6 +290,62 @@ test('lettres : Word, versions et lot docx_regen (étape 5a)', async (t) => {
       assert.equal(r.applied, 1); assert.deepEqual(r.skipped, [{ id: c, reason: 'droit' }]);
       assert.equal(await one('select docx from letters where id=$1', [c]), W('admin'));
     });
+
+    await t.test('annulation de lot et restauration : l\'état « Word périmé » est restitué exactement (docx_md5 des versions)', async () => {
+      const mk = async (f, pos, html, docx) => {
+        await db.exec('reset role');
+        await db.query("insert into letters (position,file,title,clinic,lines,drugs,html,docx) values ($1,$2,$3,'Thoracique','{1L}','[]',$4,$5)", [pos, f + '.docx', 'Lettre ' + f, html, docx]);
+        await as(1);
+        return idOf(f);
+      };
+      // 1. lot docx_regen sur une lettre périmée puis annulation : périmée avant, à jour pendant, périmée après
+      const g = await mk('g', 60, '<p>H1</p>', W('d1'));
+      await db.query('select letters_patch($1,$2,null,null)', [g, '<p>H2</p>']);
+      assert.equal(await cur(g), false);
+      const bid = await begin('docx_regen', 'Régénérer le Word', 1);
+      await apply(bid, [{ id: g, base: await nowBase(g), docx: W('d2') }]);
+      await db.query('select letters_batch_close($1)', [bid]);
+      assert.equal(await cur(g), true);
+      await db.query('select letters_batch_undo($1)', [bid]);
+      assert.equal(await one('select docx from letters where id=$1', [g]), W('d1'));
+      assert.equal(await one('select html from letters where id=$1', [g]), '<p>H2</p>');
+      assert.equal(await cur(g), false, 'Word d\'origine périmé : le bandeau reste affiché après l\'annulation');
+      assert.equal(await one('select docx_md5 from letters where id=$1', [g]), await one("select md5('<p>H1</p>')"));
+      assert.equal(await one("select current_setting('onconic.word_md5', true)"), '', 'réglage local remis à vide');
+      // 2. restauration d'une version « Word seul » : périmée ; d'une version à jour : à jour
+      const h = await mk('h', 61, '<p>T1</p>', W('e1'));
+      const vFirst = await one('select id from letter_versions where letter_id=$1 order by n limit 1', [h]);
+      await save(h, W('e2'), { base: await nowBase(h), reason: 'Word déposé : e2.docx' });       // Word seul : périmée
+      assert.equal(await cur(h), false);
+      const vOnly = await one('select id from letter_versions where letter_id=$1 order by n desc limit 1', [h]);
+      await save(h, W('e3'), { html: '<p>T1</p>', base: await nowBase(h) });                       // à jour
+      assert.equal(await cur(h), true);
+      await db.query('select letters_restore($1)', [vOnly]);
+      assert.equal(await one('select docx from letters where id=$1', [h]), W('e2'));
+      assert.equal(await cur(h), false, 'restaurer « Word déposé seul » : périmée');
+      await db.query('select letters_restore($1)', [vFirst]);
+      assert.equal(await one('select docx from letters where id=$1', [h]), W('e1'));
+      assert.equal(await cur(h), true, 'restaurer une version à jour : à jour');
+      // docx inchangé, texte différent : l'empreinte restaurée est posée explicitement
+      await db.query('select letters_patch($1,$2,null,null)', [h, '<p>T9</p>']);
+      assert.equal(await cur(h), false);
+      await db.query('select letters_restore($1)', [vFirst]);
+      assert.equal(await cur(h), true);
+      // 3. version antérieure à la migration (docx_md5 nul) : repli sur md5(html), comportement d'avant
+      await db.exec('reset role');
+      await db.query('update letter_versions set docx_md5 = null where id=$1', [vOnly]);
+      await as(1);
+      await db.query('select letters_restore($1)', [vOnly]);
+      assert.equal(await cur(h), true);
+      assert.equal(await one('select docx_md5 from letters where id=$1', [h]), await one("select md5('<p>T1</p>')"));
+      // 4. les versions portent l'empreinte ; migration rejouée : rien ne change
+      await db.exec('reset role');
+      assert.equal(await count('select count(*) from letter_versions where letter_id=$1 and docx_md5 is not null', [h]) > 0, true);
+      for (const f of LAST) await db.exec(await read(f));
+      await as(1);
+      assert.equal(await cur(g), false);
+      assert.equal(await cur(h), true);
+    });
   } finally {
     await db.close();
   }

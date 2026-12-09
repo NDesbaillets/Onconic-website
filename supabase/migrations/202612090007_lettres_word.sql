@@ -2,19 +2,23 @@
 -- letters_save_word (dépôt ou régénération du Word d'une lettre, contrôle optimiste, droits par clinique), letters_version_get (lecture du
 -- texte d'une version pour la comparaison), type de lot docx_regen dans letters_batch_begin (seule la liste des types change).
 -- letters_word_md5 : un Word déposé SANS texte correspondant (p_html absent) laisse la lettre « Word périmé » ; dans tous les autres cas
--- l'empreinte est celle du texte écrit. letters_snapshot, letters_restore_apply et letters_batch_apply ne changent pas : un lot qui ne modifie
--- que le Word est déjà appliqué (les versions et l'annulation sont couvertes par tests/absences/lettres-word.test.mjs).
--- Les migrations 0001 à 0006 ne sont pas modifiées. Transactionnelle et réexécutable.
+-- l'empreinte est celle du texte écrit. letter_versions.docx_md5 (renseignée par letters_snapshot, redéfini) permet à letters_restore_apply
+-- (redéfini) de rendre l'état « Word périmé » exact après une restauration ou l'annulation d'un lot ; versions antérieures : repli sur md5(html).
+-- letters_batch_apply ne change pas : un lot qui ne modifie que le Word est déjà appliqué (versions et annulation couvertes par
+-- tests/absences/lettres-word.test.mjs). Les migrations 0001 à 0006 ne sont pas modifiées. Transactionnelle et réexécutable.
 begin;
 
 -- 1. Empreinte du texte au moment où le Word change -----------------------------------------------------------------------------------
--- Version de 202612090005 + le réglage local onconic.word_stale (posé par letters_save_word seulement) : empreinte volontairement
+-- Version de 202612090005 + le réglage local onconic.word_md5 (posé par letters_restore_apply : empreinte de la version restaurée) + le réglage
+-- local onconic.word_stale (posé par letters_save_word seulement) : empreinte volontairement
 -- différente de md5(html), donc docx_current faux.
 create or replace function public.letters_word_md5() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
 begin
   if tg_op = 'INSERT' or new.docx is distinct from old.docx then
-    if tg_op = 'UPDATE' and current_setting('onconic.word_stale', true) = 'on' then
+    if coalesce(current_setting('onconic.word_md5', true), '') <> '' then
+      new.docx_md5 := current_setting('onconic.word_md5', true);   -- restauration : empreinte de la version restaurée
+    elsif tg_op = 'UPDATE' and current_setting('onconic.word_stale', true) = 'on' then
       new.docx_md5 := md5('word-sans-texte:' || coalesce(new.html, ''));
     else
       new.docx_md5 := md5(coalesce(new.html, ''));
@@ -24,6 +28,80 @@ begin
 end;
 $$;
 revoke execute on function public.letters_word_md5() from public, anon, authenticated;
+
+-- 1b. Empreinte du texte dans chaque version : restaurer une version ou annuler un lot rend l'état « Word périmé » d'origine -----------
+alter table public.letter_versions add column if not exists docx_md5 text;   -- null pour les versions antérieures : repli sur md5(html)
+
+-- Version de 202612090006 + docx_md5
+create or replace function public.letters_snapshot()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  r public.letters;
+  v_n int;
+  v_prev text;
+  v_has_prev boolean;
+  v_same boolean := false;
+  v_action text;
+begin
+  if tg_op = 'UPDATE' and new is not distinct from old then return null; end if;
+  if tg_op = 'DELETE' then r := old; v_action := 'delete';
+  else r := new; v_action := lower(tg_op); end if;
+
+  select coalesce(max(n), 0) + 1 into v_n from public.letter_versions where letter_id = r.id;
+  select true, v.docx into v_has_prev, v_prev
+  from public.letter_versions v where v.letter_id = r.id and not v.docx_same order by v.n desc limit 1;
+  if coalesce(v_has_prev, false) and r.docx is not distinct from v_prev then v_same := true; end if;
+
+  insert into public.letter_versions (letter_id, n, action, created_by, reason, position, file, title, clinic, diagnosis,
+    markers, lines, trial, keywords, note, drugs, html, docx, docx_same, batch_id, docx_md5)
+  values (r.id, v_n, v_action, auth.uid(), coalesce(nullif(current_setting('onconic.letter_reason', true), ''), 'modification'),
+    r.position, r.file, r.title, r.clinic, r.diagnosis, r.markers, r.lines, r.trial, r.keywords, r.note, r.drugs, r.html,
+    case when v_same then null else r.docx end, v_same, nullif(current_setting('onconic.letter_batch', true), '')::bigint, r.docx_md5);
+  return null;
+end;
+$$;
+revoke execute on function public.letters_snapshot() from public, anon, authenticated;
+
+-- Version de 202612090006 + empreinte restaurée (docx_md5 explicite dans l'UPDATE : le Word peut rester le même alors que le texte change)
+create or replace function public.letters_restore_apply(p_version_id bigint, p_reason text)
+returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v public.letter_versions;
+  v_docx text;
+  v_md5 text;
+begin
+  select * into v from public.letter_versions where id = p_version_id;
+  if not found then raise exception 'version introuvable'; end if;
+  select x.docx into v_docx from public.letter_versions x
+  where x.letter_id = v.letter_id and x.n <= v.n and not x.docx_same order by x.n desc limit 1;
+  v_md5 := coalesce(v.docx_md5, md5(coalesce(v.html, '')));
+  perform set_config('onconic.letter_reason', p_reason, true);
+  perform set_config('onconic.letter_batch', '', true);
+  perform set_config('onconic.word_md5', v_md5, true);
+  if exists (select 1 from public.letters where id = v.letter_id) then
+    update public.letters set position = v.position, file = v.file, title = v.title, clinic = v.clinic, diagnosis = v.diagnosis,
+      markers = v.markers, lines = v.lines, trial = v.trial, keywords = v.keywords, note = v.note, drugs = v.drugs,
+      html = v.html, docx = v_docx, docx_md5 = v_md5
+    where id = v.letter_id;
+  else
+    if exists (select 1 from public.letters where file = v.file) then
+      raise exception 'une lettre de même nom de fichier existe déjà : restaurez plutôt une version de celle-ci';
+    end if;
+    insert into public.letters (id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx, docx_md5)
+    overriding system value
+    values (v.letter_id, v.position, v.file, v.title, v.clinic, v.diagnosis, v.markers, v.lines, v.trial, v.keywords, v.note,
+      v.drugs, v.html, v_docx, v_md5);
+  end if;
+  perform set_config('onconic.word_md5', '', true);
+  update public.letters_meta set imported_at = now(), row_count = (select count(*) from public.letters) where id = 1;
+  if not found then
+    insert into public.letters_meta (id, source_file, imported_at, row_count)
+    values (1, 'ajouts manuels', now(), (select count(*) from public.letters));
+  end if;
+  return v.letter_id;
+end;
+$$;
+revoke execute on function public.letters_restore_apply(bigint, text) from public, anon, authenticated;
 
 -- 2. Enregistrement du Word d'une lettre ---------------------------------------------------------------------------------------------
 -- p_docx : Word en base64 (obligatoire, 20 Mo de texte au plus, signature ZIP). p_html (2 Mo) et p_drugs (512 Ko) : facultatifs ; fournis,

@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 let JSZip = null;
 try { JSZip = require('jszip'); } catch { /* JSZip absent : test ignoré */ }
 const skip = JSZip ? false : 'JSZip absent (NODE_PATH=/opt/node-tools/node_modules)';
+if (!JSZip) console.warn('\n!!! AVERTISSEMENT : JSZip est absent, les tests de génération du Word (letter-docx.test.mjs) sont IGNORÉS. Relancer avec NODE_PATH=/opt/node-tools/node_modules. !!!\n');
 const here = (p) => new URL(p, import.meta.url);
 
 const ctx = vm.createContext({ JSZip });
@@ -74,7 +75,7 @@ test('listes à puces, numérotées et imbriquées', { skip }, async () => {
   const r = await ok(html);
   const doc = await part(r.base64, 'word/document.xml'), num = await part(r.base64, 'word/numbering.xml');
   assert.equal((doc.match(/<w:ilvl w:val="1"\/>/g) || []).length, 2);
-  assert.equal((num.match(/<w:abstractNum /g) || []).length, 3, 'puces + une définition par liste ordonnée');
+  assert.equal((num.match(/<w:abstractNum /g) || []).length, 2, 'une définition de puces et une de chiffres, partagées');
   assert.equal((num.match(/<w:startOverride/g) || []).length, 2, 'chaque liste ordonnée repart de 1');
   assert.match(num, /w:numFmt w:val="bullet"/);
   assert.match(await part(r.base64, '[Content_Types].xml'), /PartName="\/word\/numbering.xml"/);
@@ -229,4 +230,46 @@ test('wellFormed', () => {
   assert.equal(X.wellFormed('<a></a><b></b>'), false);
   assert.equal(X.wellFormed('<a>'), false);
   assert.equal(X.wellFormed('<a x=1></a>'), false);
+});
+
+test('sectPr de niveau corps : un sectPr imbriqué dans sectPrChange n\'est pas pris', { skip }, async () => {
+  const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId10"/><w:pgSz w:w="11906" w:h="16838"/><w:sectPrChange w:id="1" w:author="x"><w:sectPr><w:pgSz w:w="1" w:h="1"/></w:sectPr></w:sectPrChange></w:sectPr>';
+  const r = await ok('<p>Texte</p>', await origin({ sect }));
+  const doc = await part(r.base64, 'word/document.xml');
+  assert.ok(doc.includes(sect), 'sectPr complet conservé');
+  assert.equal(doc.split('<w:sectPr>').length - 1, 2);
+  assert.ok(doc.indexOf('<w:p>') < doc.indexOf(sect));
+});
+
+test('numbering.xml sans num mais avec numIdMacAtCleanup : abstractNum avant lui ; définitions réutilisées à la régénération suivante', { skip }, async () => {
+  const z = await open(await origin());
+  z.file('word/numbering.xml', '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:numIdMacAtCleanup w:val="0"/></w:numbering>');
+  z.file('word/_rels/document.xml.rels', (await z.file('word/_rels/document.xml.rels').async('string')).replace('</Relationships>', '<Relationship Id="rId13" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>'));
+  z.file('[Content_Types].xml', (await z.file('[Content_Types].xml').async('string')).replace('</Types>', '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>'));
+  const r = await ok('<ul><li>a</li></ul><ol><li>b</li></ol>', await z.generateAsync({ type: 'base64' }));
+  const num = await part(r.base64, 'word/numbering.xml');
+  assert.ok(num.indexOf('<w:abstractNum ') < num.indexOf('<w:num ') && num.indexOf('<w:num ') < num.indexOf('<w:numIdMacAtCleanup'), 'ordre du schéma');
+  assert.ok(X.wellFormed(num));
+  // seconde régénération du Word produit : puces et chiffres réutilisent les définitions, seuls des num de liste ordonnée s'ajoutent
+  const r2 = await ok('<ul><li>a</li></ul><ol><li>b</li></ol>', r.base64);
+  const num2 = await part(r2.base64, 'word/numbering.xml');
+  assert.equal((num2.match(/<w:abstractNum /g) || []).length, 2);
+  assert.equal((num2.match(/<w:num /g) || []).length, 3, 'puces réutilisées, un num de plus pour la liste ordonnée');
+  const r3 = await ok('<ul><li>a</li></ul>', r2.base64);
+  assert.equal(((await part(r3.base64, 'word/numbering.xml')).match(/<w:num /g) || []).length, 3, 'rien ajouté pour des puces');
+});
+
+test('contrôle : seuls les défauts introduits par la génération bloquent ; cibles de relation décodées', { skip }, async () => {
+  // Word d'origine déjà incohérent (relation vers une partie absente) : la régénération n'est pas bloquée par ce défaut
+  const z = await open(await origin());
+  z.file('word/_rels/document.xml.rels', (await z.file('word/_rels/document.xml.rels').async('string')).replace('</Relationships>', '<Relationship Id="rId99" Type="http://x/y" Target="absent.xml"/></Relationships>'));
+  const orig = await z.generateAsync({ type: 'base64' });
+  assert.ok((await X.verify(orig, '<p>Ancien texte à remplacer</p>', deps)).problems.some((p) => /partie absente : word\/absent\.xml/.test(p)));
+  await ok('<p>Texte neuf</p>', orig);
+  // cible avec %20 : le fichier « mon image.png » existe
+  const z2 = await open(await origin());
+  z2.file('word/media/mon image.png', 'x');
+  z2.file('[Content_Types].xml', (await z2.file('[Content_Types].xml').async('string')).replace('<Default Extension="xml"', '<Default Extension="png" ContentType="image/png"/><Default Extension="xml"'));
+  z2.file('word/_rels/document.xml.rels', (await z2.file('word/_rels/document.xml.rels').async('string')).replace('</Relationships>', '<Relationship Id="rId98" Type="http://x/image" Target="media/mon%20image.png"/></Relationships>'));
+  await ok('<p>Texte</p>', await z2.generateAsync({ type: 'base64' }));
 });

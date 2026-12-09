@@ -224,7 +224,7 @@
 
   // Définitions de liste ajoutées (jamais réutilisées) : 3 niveaux de puces et de chiffres, numéros au-delà des existants
   const lvlXml = (fmt, i) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${fmt === "bullet" ? "•" : "%" + (i + 1) + "."}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 + 360 * i}" w:hanging="360"/></w:pPr></w:lvl>`;
-  const abstractXml = (id, fmt) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${[0, 1, 2].map((i) => lvlXml(fmt, i)).join("")}</w:abstractNum>`;
+  const abstractXml = (id, fmt) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/><w:name w:val="${fmt === "bullet" ? "OnconicBullet" : "OnconicDecimal"}"/>${[0, 1, 2].map((i) => lvlXml(fmt, i)).join("")}</w:abstractNum>`;
   async function writeNumbering(zip, ctx) {
     if (!ctx.nums.length) return;
     let xml = zip.file("word/numbering.xml") ? await zip.file("word/numbering.xml").async("string") : null;
@@ -233,8 +233,10 @@
     if (!/<\/w:numbering>/.test(xml)) xml = xml.replace(/\/>\s*$/, "></w:numbering>");
     const abs = ctx.abstracts.map((a) => abstractXml(a.id, a.fmt)).join("");
     const nums = ctx.nums.map((n) => `<w:num w:numId="${n.id}"><w:abstractNumId w:val="${n.abs}"/>${n.fmt === "decimal" ? '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride>' : ""}</w:num>`).join("");
-    const firstNum = xml.search(/<w:num\s/);
-    if (firstNum >= 0) xml = xml.slice(0, firstNum) + abs + xml.slice(firstNum);
+    // ordre du schéma : abstractNum, puis num, puis numIdMacAtCleanup
+    const firstNum = xml.search(/<w:num\s/), cleanup = xml.search(/<w:numIdMacAtCleanup/);
+    const absAt = firstNum >= 0 ? firstNum : cleanup;
+    if (absAt >= 0) xml = xml.slice(0, absAt) + abs + xml.slice(absAt);
     else xml = xml.replace("</w:numbering>", abs + "</w:numbering>");
     const tail = xml.search(/<w:numIdMacAtCleanup/);
     xml = tail >= 0 ? xml.slice(0, tail) + nums + xml.slice(tail) : xml.replace("</w:numbering>", nums + "</w:numbering>");
@@ -259,13 +261,16 @@
     const end = xml.lastIndexOf("</w:body>");
     if (!open || end < open.index) throw new Error("Word d'origine illisible : corps du document introuvable");
     const start = open.index + open[0].length;
-    let at = -1;
-    for (const m of xml.slice(start, end).matchAll(/<w:sectPr(?=[\s>/])/g)) at = start + m.index;
-    let sect = "";
-    if (at >= 0) {
-      const tail = xml.slice(at, end);
-      if (/^<w:sectPr\b[^>]*\/>\s*$/.test(tail) || (/<\/w:sectPr>\s*$/.test(tail) && !/<\/w:pPr>/.test(tail))) sect = tail;
+    // sectPr de niveau corps : dernier élément sectPr de niveau 0 (profondeur comptée : un sectPr imbriqué dans sectPrChange n'est pas le bon),
+    // suivi de rien d'autre que des espaces avant </w:body> ; un sectPr de saut de section (dans w:pPr) est suivi de </w:pPr>
+    let depth = 0, from = -1, last = null;
+    for (const m of xml.slice(start, end).matchAll(/<w:sectPr(?=[\s>/])[^>]*?(\/?)>|<\/w:sectPr>/g)) {
+      const close = m[0].startsWith("</"), self = m[1] === "/";
+      if (!close && !self) { if (!depth++) from = start + m.index; }
+      else if (close) { if (!--depth) last = { s: from, e: start + m.index + m[0].length }; }
+      else if (!depth) last = { s: start + m.index, e: start + m.index + m[0].length };
     }
+    const sect = last && !xml.slice(last.e, end).trim() ? xml.slice(last.s, end) : "";
     return { start, end, sect };
   }
   // Ce que le Word d'origine contenait dans son corps et que le texte ne reproduit pas
@@ -292,14 +297,28 @@
     const xml = await zip.file("word/document.xml").async("string");
     const loc = locateBody(xml);
     const numXml = zip.file("word/numbering.xml") ? await zip.file("word/numbering.xml").async("string") : "";
-    let nextNum = maxOf(numXml, "w:numId") + 1, nextAbs = maxOf(numXml, "w:abstractNumId") + 1, bullet = null;
+    let nextNum = maxOf(numXml, "w:numId") + 1, nextAbs = maxOf(numXml, "w:abstractNumId") + 1, bullet = null, absBullet, absDec;
+    const absOf = (name) => {
+      const m = new RegExp(`<w:abstractNum\\b[^>]*w:abstractNumId="(\\d+)"[^>]*>(?:(?!</w:abstractNum>)[\\s\\S])*?<w:name w:val="${name}"/>`).exec(numXml);
+      return m ? +m[1] : null;
+    };
     const ctx = {
       nums: [], abstracts: [],
+      // Définitions déjà ajoutées par une régénération précédente (nom OnconicBullet ou OnconicDecimal) : réutilisées
       bullet() {
-        if (!bullet) { const a = nextAbs++; ctx.abstracts.push({ id: a, fmt: "bullet" }); bullet = nextNum++; ctx.nums.push({ id: bullet, abs: a, fmt: "bullet" }); }
+        if (!bullet) {
+          let a = absOf("OnconicBullet");
+          if (a === null) { a = nextAbs++; ctx.abstracts.push({ id: a, fmt: "bullet" }); absBullet = a; }
+          const ex = new RegExp(`<w:num w:numId="(\\d+)"[^>]*><w:abstractNumId w:val="${a}"/>`).exec(numXml);
+          if (ex && absBullet === undefined) bullet = +ex[1];
+          else { bullet = nextNum++; ctx.nums.push({ id: bullet, abs: a, fmt: "bullet" }); }
+        }
         return bullet;
       },
-      decimal() { const a = nextAbs++; ctx.abstracts.push({ id: a, fmt: "decimal" }); const n = nextNum++; ctx.nums.push({ id: n, abs: a, fmt: "decimal" }); return n; }
+      decimal() {
+        if (absDec === undefined) { absDec = absOf("OnconicDecimal"); if (absDec === null) { absDec = nextAbs++; ctx.abstracts.push({ id: absDec, fmt: "decimal" }); } }
+        const n = nextNum++; ctx.nums.push({ id: n, abs: absDec, fmt: "decimal" }); return n;
+      }
     };
     await prepareStyles(zip, ctx);
     const body = finish(blocks(D().parse(html).kids, ctx, { depth: 0 }, [])) || "<w:p/>";
@@ -309,16 +328,9 @@
     return { base64: await zip.generateAsync({ type: "base64", compression: "DEFLATE", compressionOptions: { level: 6 } }), warnings };
   }
 
-  // ----- Contrôle du Word produit -----
-  // deps : { JSZip, mammoth, sanitize }. Retourne { ok, problems, preview, words }.
-  async function verify(base64, html, deps) {
-    deps = deps || {};
-    const JSZip = deps.JSZip || root.JSZip, mammoth = deps.mammoth || root.mammoth;
-    const sanitize = deps.sanitize || (root.LetterParse && root.LetterParse.sanitize) || ((h) => h);
+  // Cohérence du paquet : types de contenu, relations, XML bien formé. Liste de textes (comparables entre deux paquets).
+  async function packageProblems(zip) {
     const problems = [];
-    let zip;
-    try { zip = await JSZip.loadAsync(base64, { base64: true }); }
-    catch (e) { return { ok: false, problems: ["le fichier produit n'est pas un paquet valide : " + (e.message || e)], preview: "", words: 0 }; }
     // Types de contenu et relations
     const ctFile = zip.file("[Content_Types].xml");
     if (!ctFile) problems.push("[Content_Types].xml absent");
@@ -342,7 +354,8 @@
         if (/TargetMode="External"/i.test(m[1])) continue;
         const t = /Target="([^"]*)"/.exec(m[1]);
         if (!t) continue;
-        const parts = (t[1].startsWith("/") ? t[1].slice(1) : dir + t[1]).split("/"), path = [];
+        let target = t[1]; try { target = decodeURIComponent(target); } catch (e) { /* cible telle quelle */ }
+        const parts = (target.startsWith("/") ? target.slice(1) : dir + target).split("/"), path = [];
         for (const p of parts) { if (p === "..") path.pop(); else if (p && p !== ".") path.push(p); }
         if (!zip.file(path.join("/"))) problems.push(`relation vers une partie absente : ${path.join("/")} (${name})`);
       }
@@ -351,6 +364,21 @@
       const f = zip.file(part);
       if (f && !wellFormed(await f.async("string"))) problems.push(part + " mal formé");
     }
+    return problems;
+  }
+
+  // ----- Contrôle du Word produit -----
+  // deps : { JSZip, mammoth, sanitize }. Retourne { ok, problems, preview, words }.
+  async function verify(base64, html, deps) {
+    deps = deps || {};
+    const JSZip = deps.JSZip || root.JSZip, mammoth = deps.mammoth || root.mammoth;
+    const sanitize = deps.sanitize || (root.LetterParse && root.LetterParse.sanitize) || ((h) => h);
+    const problems = [];
+    const ignore = new Set(deps.ignore || []);   // défauts déjà présents dans le Word d'origine : non introduits par la génération
+    let zip;
+    try { zip = await JSZip.loadAsync(base64, { base64: true }); }
+    catch (e) { return { ok: false, problems: ["le fichier produit n'est pas un paquet valide : " + (e.message || e)], preview: "", words: 0 }; }
+    for (const x of await packageProblems(zip)) if (!ignore.has(x)) problems.push(x);
     // Relecture par mammoth : le texte brut doit être celui du HTML
     let preview = "", words = 0;
     try {
@@ -373,7 +401,9 @@
     let g;
     try { g = await generate(html, { base64, JSZip: deps.JSZip }); }
     catch (e) { return { ok: false, kind: /illisible/.test(e.message) ? "illisible" : "ecart", problems: [e.message || String(e)], warnings: [], base64: null, preview: "" }; }
-    const v = await verify(g.base64, html, deps);
+    let ignore = [];
+    if (base64) { try { ignore = await packageProblems(await (deps.JSZip || root.JSZip).loadAsync(base64, { base64: true })); } catch (e) { /* illisible : déjà signalé par generate */ } }
+    const v = await verify(g.base64, html, Object.assign({}, deps, { ignore }));
     return { ok: v.ok, kind: v.ok ? "ok" : "ecart", problems: v.problems, warnings: g.warnings, base64: g.base64, preview: v.preview };
   }
 

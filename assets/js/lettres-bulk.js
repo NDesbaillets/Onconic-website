@@ -165,6 +165,7 @@
   function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   const button = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); return b; };
   const plur = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+  const MAX_WORD = 8000000, MAX_PREVIEW_BYTES = 200 * 1024 * 1024;
   const MAX_LETTERS = 500, MAX_DELETE = 200, PACKET = 25, PACKET_BYTES = 5 * 1024 * 1024;   // le serveur refuse au-delà de 8 Mo
   // Découpe des éléments en paquets de 25 au plus et de 5 Mo (JSON) au plus ; une lettre plus grosse part seule
   function splitPackets(items, maxN = PACKET, maxBytes = PACKET_BYTES) {
@@ -428,6 +429,7 @@
             }
             const cand = rows.filter((r) => inc.checked || r.docx_current === false || absent.has(r.id));
             const out = [];
+            let bytes = 0;   // base64 cumulé des Word retenus : l'aperçu les garde en mémoire jusqu'à l'application
             for (let i = 0; i < cand.length; i += 10) {
               const part = cand.slice(i, i + 10), words = new Map(), need = part.filter((r) => !absent.has(r.id));
               if (need.length) {
@@ -437,8 +439,12 @@
               }
               for (const r of part) {
                 const res = await root.LetterDocx.regenerate(r.html, words.get(r.id) || null, deps);
+                // un Word seul de plus de 8 Mo ferait refuser le paquet par le serveur : signalé ici plutôt qu'à l'application
+                if (res.ok && res.base64.length > MAX_WORD) { res.ok = false; res.kind = "volumineux"; res.problems = [`${(res.base64.length / 1048576).toFixed(1)} Mo de base64, le serveur accepte 8 Mo par paquet`]; }
+                if (res.ok) bytes += res.base64.length;
+                if (bytes > MAX_PREVIEW_BYTES) throw new Error("trop de Word à garder en mémoire pour l'aperçu : réduisez la sélection");
                 const lines = res.ok ? [(absent.has(r.id) ? "Pas de Word : un Word est créé (modèle standard)." : "Contrôle réussi : le texte relu est identique."), ...(res.warnings || []).map((w) => `Non reproduit : ${w}.`)] : [];
-                const why = res.ok ? null : (res.kind === "illisible" ? "Word d'origine illisible : " : "Écart de texte, lettre non régénérée : ") + res.problems[0];
+                const why = res.ok ? null : (res.kind === "illisible" ? "Word d'origine illisible : " : res.kind === "volumineux" ? "Word trop volumineux : " : "Écart de texte, lettre non régénérée : ") + res.problems[0];
                 out.push({ r, n: res.ok ? 1 : 0, lines, why, newDocx: res.ok ? res.base64 : null, patch: {}, docx: null });
               }
               say(`Contrôle des Word : ${Math.min(i + 10, cand.length)} sur ${cand.length}`);
