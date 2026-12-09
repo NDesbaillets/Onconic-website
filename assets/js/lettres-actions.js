@@ -507,7 +507,13 @@
       }, () => { last.textContent = ""; });
       if (!ctx.canManage(r)) { box.append(el("p", "muted", "Vous ne gérez pas la clinique de cette lettre : statut et relecture en lecture seule.")); return box; }
       const fail = async (error) => {
-        if (error.code === "40001" || /conflit/.test(error.message || "")) { say("La lettre a été modifiée par une autre personne : elle est rechargée, recommencez.", "error"); await ctx.refresh(); return; }
+        if (error.code === "40001" || /conflit/.test(error.message || "")) {
+          // le panneau est reconstruit par le rechargement : le message vit aussi hors de lui
+          const t = "La lettre a été modifiée par une autre personne : elle est rechargée, recommencez.";
+          say(t, "error"); if (ctx.say) ctx.say(t, "error");
+          await ctx.refresh();
+          return;
+        }
         say(error.code === "42501" ? "Droit refusé : vous n'administrez pas la clinique de cette lettre." : "Enregistrement impossible : " + (error.message || "erreur réseau") + ".", "error");
       };
       // Statut : liste et bouton (aucun changement à la simple navigation au clavier dans la liste)

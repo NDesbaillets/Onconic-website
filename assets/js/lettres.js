@@ -182,15 +182,16 @@
   // ----- Chargement -----
   // Lecture par pages de 1000 (limite de l'API) jusqu'à épuisement : aucune lettre ne disparaît au-delà de 1000
   async function loadRows() {
-    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current";
+    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current, status";
     const rows = [];
     for (let from = 0; ; from += 1000) {
       const q = (c) => sb.from("letters").select(c).order("position").order("id").range(from, from + 999);
       let { data, error } = await q(cols);
-      // Avant la migration docx_current : colonne absente (42703), on relit sans elle et le Word est tenu pour à jour
-      if (error && error.code === "42703") { ({ data, error } = await q(cols.replace(", docx_current", ""))); (data || []).forEach((r) => { r.docx_current = true; }); }
+      // Avant les migrations docx_current et statuts : colonnes absentes (42703), on relit sans elles et le Word est tenu pour à jour
+      if (error && error.code === "42703") { ({ data, error } = await q(cols.replace(", docx_current, status", ""))); (data || []).forEach((r) => { r.docx_current = true; }); }
       if (error) return null;
-      rows.push(...(data || []));
+      // La consultation ne montre que les lettres actives, aussi pour un administrateur (le serveur ne cache déjà rien aux médecins) ; brouillons et archivées : page de gestion
+      rows.push(...(data || []).filter((r) => !r.status || r.status === "active"));
       if (!data || data.length < 1000) break;
     }
     const { data: meta } = await sb.from("letters_meta").select("source_file, imported_at, row_count").maybeSingle();
