@@ -1,9 +1,10 @@
 // Lettres d'assurance : opérations en lot sur la sélection de la page de gestion (étape 4) : nom commercial ou firme d'une substance,
-// code d'indication, rechercher et remplacer dans le texte, champs de la fiche, suppression. Parcours : paramètres, aperçu, application
+// code d'indication, rechercher et remplacer dans le texte, champs de la fiche, régénération du Word (étape 5a), suppression. Parcours : paramètres, aperçu, application
 // par paquets de 25 (letters_batch_begin, letters_batch_apply, letters_batch_close), rapport, annulation du lot. Le calcul se fait ici
 // (texte, tableau, Word) ; le serveur applique, contrôle les droits par clinique et la concurrence (base = updated_at lu à l'aperçu).
 (function (root) {
   const JSZIP = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+  const MAMMOTH = "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js";
   const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const XMLNS = "http://www.w3.org/XML/1998/namespace";
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -190,7 +191,7 @@
     const { sb, getRows, sanitize } = ctx;
     const box = document.getElementById("lt-subst-body");
     if (!box) return;
-    let preview = null, busy = false, op = null, def = null;
+    let preview = null, busy = false, op = null, def = null, planTok = 0;
     const L = () => root.LetterParse;
     const lineLabel = (c) => (L().LINES.find((x) => x[0] === c) || [c, c])[1];
 
@@ -208,7 +209,7 @@
       lab("Opération", opSel), params, previewBtn, msg, out, prog, report);
 
     const fail = (t) => { msg.className = "form-msg error"; msg.textContent = t; return false; };
-    function invalidate() { if (busy) return; preview = null; out.replaceChildren(); msg.className = "form-msg"; msg.textContent = ""; }
+    function invalidate() { if (busy) return; planTok++; preview = null; out.replaceChildren(); msg.className = "form-msg"; msg.textContent = ""; }
     params.addEventListener("input", invalidate);
     params.addEventListener("change", invalidate);
 
@@ -406,6 +407,46 @@
           }
         };
       }],
+      docx_regen: ["Régénérer le Word", () => {
+        const [incLab, inc] = check("Inclure les lettres dont le Word est à jour");
+        return {
+          nodes: [el("p", "muted", "Le Word de chaque lettre est reconstruit à partir de son texte actuel, avec l'en-tête, le pied de page, les styles et les marges de son Word d'origine (un modèle standard si la lettre n'a pas de Word). Chaque Word produit est relu et contrôlé avant l'aperçu : une lettre dont le texte relu diffère est grisée et ne peut pas être cochée. La mise en page fine (colonnes, zones de texte, champs, images flottantes) n'est pas reproduite ; l'ancien Word reste dans l'historique et le lot s'annule."), incLab],
+          check: () => (root.LetterDocx ? null : "Le module de génération du Word n'est pas chargé."),
+          rows: () => getRows(),
+          emptyMsg: "Aucune lettre sélectionnée n'a un Word périmé ou absent. Cochez « Inclure les lettres dont le Word est à jour » pour les régénérer toutes.",
+          label() { return inc.checked ? "Régénérer le Word (y compris les lettres à jour)" : "Régénérer le Word (lettres au Word périmé ou absent)"; },
+          params() { return { include: inc.checked }; },
+          // Asynchrone : lecture des Word d'origine par groupes de 10, génération puis relecture de chacun
+          async planAll(rows, say) {
+            await Promise.all([loadScript(JSZIP, "JSZip"), loadScript(MAMMOTH, "mammoth")]);
+            const deps = { JSZip: root.JSZip, mammoth: root.mammoth, sanitize };
+            const absent = new Set();
+            for (let i = 0; i < rows.length; i += 200) {
+              const { data, error } = await sb.from("letters").select("id").in("id", rows.slice(i, i + 200).map((r) => r.id)).is("docx", null);
+              if (error) throw error;
+              data.forEach((d) => absent.add(d.id));
+            }
+            const cand = rows.filter((r) => inc.checked || r.docx_current === false || absent.has(r.id));
+            const out = [];
+            for (let i = 0; i < cand.length; i += 10) {
+              const part = cand.slice(i, i + 10), words = new Map(), need = part.filter((r) => !absent.has(r.id));
+              if (need.length) {
+                const { data, error } = await sb.from("letters").select("id, docx").in("id", need.map((r) => r.id));
+                if (error) throw error;
+                data.forEach((d) => words.set(d.id, d.docx));
+              }
+              for (const r of part) {
+                const res = await root.LetterDocx.regenerate(r.html, words.get(r.id) || null, deps);
+                const lines = res.ok ? [(absent.has(r.id) ? "Pas de Word : un Word est créé (modèle standard)." : "Contrôle réussi : le texte relu est identique."), ...(res.warnings || []).map((w) => `Non reproduit : ${w}.`)] : [];
+                const why = res.ok ? null : (res.kind === "illisible" ? "Word d'origine illisible : " : "Écart de texte, lettre non régénérée : ") + res.problems[0];
+                out.push({ r, n: res.ok ? 1 : 0, lines, why, newDocx: res.ok ? res.base64 : null, patch: {}, docx: null });
+              }
+              say(`Contrôle des Word : ${Math.min(i + 10, cand.length)} sur ${cand.length}`);
+            }
+            return out;
+          }
+        };
+      }],
       delete: ["Supprimer les lettres", () => {
         const typed = field("Nombre de lettres à confirmer", "ex. 12", 5);
         typed.inputMode = "numeric";
@@ -432,13 +473,23 @@
     opSel.addEventListener("change", setOp);
 
     // ----- Aperçu -----
-    function showPreview() {
+    async function showPreview() {
       invalidate();
+      const tok = planTok;
       if (getRows().length > MAX_LETTERS) return fail(`Un lot porte sur ${MAX_LETTERS} lettres au plus : réduisez la sélection.`);
       const err = op.check();
       if (err) return fail(err);
       const rows = op.rows();
-      preview = rows.map((r) => Object.assign({ r }, op.plan(r)));
+      if (op.planAll) {
+        previewBtn.disabled = true; msg.className = "form-msg"; msg.textContent = "Calcul de l'aperçu…";
+        let plan;
+        try { plan = await op.planAll(rows, (t) => { if (tok === planTok) msg.textContent = t; }); }
+        catch (e) { previewBtn.disabled = false; return tok === planTok ? fail("Aperçu impossible : " + (e.message || e)) : false; }
+        previewBtn.disabled = false;
+        if (tok !== planTok) return false;   // un paramètre a changé pendant le calcul : résultat abandonné
+        preview = plan;
+        if (!preview.length) { msg.textContent = ""; out.append(el("p", null, op.emptyMsg)); return; }
+      } else preview = rows.map((r) => Object.assign({ r }, op.plan(r)));
       const changed = preview.filter((p) => p.n > 0).length;
       const picks = [];
       const applyBtn = button("", "btn", apply);
@@ -475,7 +526,7 @@
           const li = el("li", p.n ? "" : "is-unchanged");
           const l = el("label", "lt-check", null); l.append(pick(p, i), " ", el("strong", null, p.r.title));
           li.append(l);
-          if (!p.n) li.append(el("p", "muted", "Aucun changement dans cette lettre."));
+          if (!p.n) li.append(el("p", p.why ? "form-msg error" : "muted", p.why || "Aucun changement dans cette lettre."));
           (p.lines || []).forEach((x) => { if (p.n) li.append(el("p", "lt-bulk-diff", x)); });
           (p.excerpts || []).forEach((x) => { const e = el("p", "lt-bulk-diff"); e.append("… " + x.before, el("mark", null, x.found), x.after + " …"); li.append(e); });
           list.append(li);
@@ -541,6 +592,7 @@
             if (p.patch.delete) it.delete = true;
             if (p.patch.html != null) { it.html = sanitize(p.patch.html); it.drugs = p.patch.drugs; }
             if (p.patch.fields) it.fields = p.patch.fields;
+            if (p.newDocx) it.docx = p.newDocx;   // Word régénéré et contrôlé à l'aperçu
             if (p.docx) {
               const w = words.get(p.r.id) ? await patchDocx(words.get(p.r.id), p.docx).catch(() => ({ changed: false })) : { changed: false };
               if (w.changed) it.docx = w.base64; else if (words.get(p.r.id)) miss.push(p.r);   // sans Word, rien à signaler

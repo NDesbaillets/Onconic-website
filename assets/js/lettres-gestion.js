@@ -1,6 +1,6 @@
 // Lettres d'assurance : page de gestion (administrateurs globaux ou par clinique).
 // Filtres et tableau paginé via les RPC letters_list, letters_facets et letters_ids (la RLS de lecture s'applique) ;
-// sélection persistante, opérations en lot sur la sélection (lettres-bulk.js) et historique des lots avec annulation (lettres-lots.js), export, rapport d'intégrité, outils d'import (tableur et Word, dépôt, export complet, corbeille).
+// sélection persistante, Word d'une lettre (régénération, dépôt, comparaison de versions : lettres-actions.js), opérations en lot sur la sélection (lettres-bulk.js) et historique des lots avec annulation (lettres-lots.js), export, rapport d'intégrité, outils d'import (tableur et Word, dépôt, export complet, corbeille).
 // Le serveur contrôle tous les droits : l'interface ne limite que ce qui est affiché ou proposé.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
@@ -32,7 +32,7 @@
   // my : null = toutes les cliniques ; liste = cliniques gérées
   const state = { f: empty(), sort: "title", page: 0, sel: new Set(), my: [], total: 0, rows: [], open: null, known: new Set(), seq: 0, lastClinic: "", facets: null };
   let sv = null, bulkApi = null, bulkRows = [], actions = null, selSig = "", textEditor = null, lots = null;
-  const BULK_COLS = "id, title, clinic, drugs, html, updated_at, lines, trial, keywords, note, diagnosis, markers";
+  const BULK_COLS = "id, title, clinic, drugs, html, updated_at, lines, trial, keywords, note, diagnosis, markers, docx_current";
 
   const canClinic = (c) => state.my === null || (!!c && state.my.some((m) => norm(m) === norm(c)));
   const canManage = (r) => canClinic(r.clinic);
@@ -592,7 +592,8 @@
     if (state.my) state.my.forEach((c) => state.known.add(c));
     if (state.my) { $("lg-scope").hidden = false; $("lg-scope").textContent = `Vous administrez les lettres de : ${state.my.join(", ")}. Vous lisez toutes les lettres : la liste est filtrée sur vos cliniques par défaut, mais la sélection, le changement en bloc et l'export ne portent que sur vos cliniques.`; }
     actions = A.create({
-      sb, canManage, canClinic, refresh,
+      sb, canManage, canClinic, refresh, word: true,
+      say: (text, cls) => setMsg("lg-selmsg", text, cls),   // le panneau de la lettre est reconstruit après un enregistrement : le message vit hors de lui
       clinics: () => [...state.known],
       lastClinic: () => defaultClinic() || "",
       editText: (r) => textEditor && textEditor.open(r.id),

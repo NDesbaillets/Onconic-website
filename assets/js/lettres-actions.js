@@ -3,6 +3,9 @@
 // Tout est construit avec createElement et textContent ; le serveur contrôle les droits, l'interface n'affiche que les boutons utiles.
 (function () {
   const EXCELJS = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+  const JSZIP = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+  const MAMMOTH = "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js";
+  const MAX_DOCX = 20 * 1024 * 1024;   // le serveur refuse au-delà de 20 Mo de base64 ; ce plafond évite d'aller jusque-là
   const LINES = window.LetterParse.LINES;
   const LINE_LABEL = Object.fromEntries(LINES);
 
@@ -60,7 +63,8 @@
   }
 
   // ctx : { sb, canManage(r), canClinic(c), clinics() (cliniques connues), lastClinic(), refresh() (async),
-  //         afterSave(payload) (après un enregistrement du formulaire), editText(r) (facultatif : ouvre l'éditeur du texte) }
+  //         afterSave(payload) (après un enregistrement du formulaire), editText(r) (facultatif : ouvre l'éditeur du texte),
+  //         word (vrai : boutons Régénérer le Word et Remplacer par un nouveau Word), say(texte, classe) (message qui survit au rafraîchissement) }
   function create(ctx) {
     const { sb } = ctx;
 
@@ -79,19 +83,22 @@
       setTimeout(() => (btn.textContent = "Copier la lettre"), 1500);
     }
 
+    function saveBase64(b64, name) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+      const a = el("a");
+      a.href = url; a.download = name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
     async function download(r, btn) {
       btn.disabled = true;
       const { data, error } = await sb.from("letters").select("docx").eq("id", r.id).single();
       btn.disabled = false;
       if (error || !data || !data.docx) { btn.textContent = "Indisponible"; return; }
-      const bin = atob(data.docx);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
-      const a = el("a");
-      a.href = url; a.download = r.file;
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      saveBase64(data.docx, r.file);
     }
 
     async function remove(r) {
@@ -110,7 +117,59 @@
       return true;
     }
 
-    // Historique des versions d'une lettre, sous les boutons
+    const btn = (label, cls, fn) => { const x = el("button", cls, label); x.type = "button"; x.addEventListener("click", fn); return x; };
+    const fmtDate = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString("fr-CH")} ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}`; };
+
+    // Avant et après d'une liste de médicaments : une ligne par rang, valeurs modifiées barrées puis soulignées, état écrit en toutes lettres
+    const DRUG_COLS = [["substance", "Substance"], ["posology", "Posologie"], ["brand", "Nom commercial"], ["company", "Firme"], ["code", "Code d'indication"]];
+    function drugsTable(oldD, newD) {
+      const t = el("table", "lg-table lt-drugcmp");
+      t.append(el("caption", "visually-hidden", "Médicaments du tableau : avant et après"));
+      const head = el("tr");
+      for (const h of ["Rang", ...DRUG_COLS.map((c) => c[1]), "État"]) { const th = el("th", null, h); th.scope = "col"; head.append(th); }
+      const thead = el("thead"); thead.append(head);
+      const tbody = el("tbody");
+      const val = (d, k) => String((d && d[k]) || "").trim();
+      let changes = 0;
+      for (let i = 0; i < Math.max(oldD.length, newD.length); i++) {
+        const o = oldD[i], n = newD[i], tr = el("tr");
+        const th = el("th", null, String(i + 1)); th.scope = "row"; tr.append(th);
+        let diff = !o || !n;
+        for (const [k] of DRUG_COLS) {
+          const td = el("td"), x = val(o, k), y = val(n, k);
+          if (x === y) td.textContent = x;
+          else {
+            diff = true;
+            if (x) td.append(el("del", null, x));
+            if (x && y) td.append(" ");
+            if (y) td.append(el("ins", null, y));
+          }
+          tr.append(td);
+        }
+        if (diff) changes++;
+        tr.append(el("td", null, !o ? "Ajouté" : !n ? "Supprimé" : diff ? "Modifié" : "Inchangé"));
+        tbody.append(tr);
+      }
+      t.append(thead, tbody);
+      return { table: t, changes };
+    }
+
+    // Boîte à choix (conflit) : [[libellé, valeur, classe]] ; Échap et clic hors boîte = dernière valeur
+    function choose(title, message, choices) {
+      return new Promise((ok) => {
+        const d = el("dialog", "oc-dialog"), box = el("div", "oc-dialog-box"), row = el("div", "oc-dialog-actions");
+        const h = el("h2", null, title), m = el("p", null, message);
+        h.id = "lt-choose-t"; m.id = "lt-choose-m";
+        d.setAttribute("aria-labelledby", h.id); d.setAttribute("aria-describedby", m.id);
+        for (const [label, value, cls] of choices) { const x = btn(label, cls || "btn btn-outline", () => d.close(value)); row.append(x); }
+        box.append(h, m, row); d.append(box);
+        d.addEventListener("close", () => { const v = d.returnValue || choices[choices.length - 1][1]; d.remove(); ok(v); });
+        document.body.append(d); d.showModal();
+        row.lastChild.focus();
+      });
+    }
+
+    // Historique des versions d'une lettre, sous les boutons ; cases pour comparer deux versions (ou une version et le texte actuel)
     async function history(r, b, actions) {
       const old = b.querySelector(".lt-history");
       if (old) return old.remove();
@@ -119,21 +178,201 @@
       const { data, error } = await sb.rpc("letters_history", { p_letter: r.id });
       if (error) { box.className = "lt-history form-msg error"; box.textContent = "Historique indisponible : " + error.message; return; }
       const ul = el("ul", "lt-issues");
+      const canCompare = !!window.LetterDiff && (data || []).length > 0;
+      const picks = [];
+      const out = el("div", "lt-compare");
+      const cmpBtn = btn("Comparer les deux versions cochées", "btn btn-outline", () => compareVersions(r, picks.filter((x) => x.checked).map((x) => x.dataset), out, cmpBtn));
+      cmpBtn.disabled = true;
+      const sync = () => { const n = picks.filter((x) => x.checked).length; cmpBtn.disabled = n !== 2; picks.forEach((x) => { x.disabled = n >= 2 && !x.checked; }); };
+      const pick = (label, ds) => {
+        const c = el("input"); c.type = "checkbox"; Object.assign(c.dataset, ds); c.setAttribute("aria-label", label);
+        c.addEventListener("change", sync); picks.push(c);
+        const l = el("label", "lt-pick-cmp"); l.append(c);
+        return l;
+      };
+      if (canCompare) {
+        const li = el("li", "lt-cmp-cur");
+        li.append(pick("Comparer : texte actuel", { v: "cur", n: String(Infinity) }), " Texte actuel de la lettre");
+        ul.append(li);
+      }
       (data || []).forEach((v, i) => {
-        const d = new Date(v.created_at);
         // Version créée par un lot : « lot n° X : description » (le motif la contient déjà ; sinon le numéro est ajouté)
         const reason = v.reason || "modification";
         const lot = v.batch_id && !reason.includes(`lot n° ${v.batch_id}`) ? ` (lot n° ${v.batch_id})` : "";
-        const li = el("li", null, `Version ${v.n} : ${d.toLocaleDateString("fr-CH")} ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}, ${v.author || "système"}, ${reason}${lot} `);
-        if (i) {
-          const btn = el("button", "btn btn-outline", "Restaurer");
-          btn.type = "button";
-          btn.addEventListener("click", () => restore(v.version_id, r.title, `la version ${v.n}`));
-          li.append(btn);
-        }
+        const li = el("li");
+        if (canCompare) li.append(pick(`Comparer : version ${v.n}`, { v: String(v.version_id), n: String(v.n) }), " ");
+        li.append(`Version ${v.n} : ${fmtDate(v.created_at)}, ${v.author || "système"}, ${reason}${lot} `);
+        if (i) li.append(btn("Restaurer", "btn btn-outline", () => restore(v.version_id, r.title, `la version ${v.n}`)));
         ul.append(li);
       });
       box.replaceChildren(ul);
+      if (canCompare) box.append(el("p", "muted", "Cochez deux entrées. Le Word se compare par son texte."), cmpBtn, out);
+    }
+
+    async function compareVersions(r, chosen, out, trigger) {
+      if (chosen.length !== 2) return;
+      const [a, b] = chosen.sort((x, y) => Number(x.n) - Number(y.n));
+      trigger.disabled = true;
+      out.replaceChildren(el("p", "muted", "Comparaison en cours…"));
+      out.setAttribute("role", "status"); out.setAttribute("aria-live", "polite");
+      try {
+        const get = async (c) => {
+          if (c.v === "cur") { const { data, error } = await sb.from("letters").select("html, drugs, title").eq("id", r.id).single(); if (error) throw error; return Object.assign({}, data, { label: "texte actuel" }); }
+          const { data, error } = await sb.rpc("letters_version_get", { p_version_id: Number(c.v) });
+          if (error) throw new Error(error.code === "PGRST202" ? "la migration Word n'est pas encore appliquée" : error.message);
+          const v = data && data[0];
+          if (!v) throw new Error("version introuvable");
+          return Object.assign({}, v, { label: `version ${v.n}` });
+        };
+        const [va, vb] = await Promise.all([get(a), get(b)]);
+        const res = window.LetterDiff.compare(va.html || "", vb.html || "");
+        const kids = [el("h3", null, `Comparaison : ${va.label} puis ${vb.label}`), el("p", null, window.LetterDiff.summary(res))];
+        if (!res.tooLong) kids.push(window.LetterDiff.legend(document), window.LetterDiff.render(res, { doc: document }));
+        const dc = drugsTable(va.drugs || [], vb.drugs || []);
+        if (dc.changes) { const w = el("div", "lg-wrap"); w.append(dc.table); kids.push(el("h4", null, "Médicaments"), w); }
+        if (vb.docx_same === false && vb.label !== "texte actuel") kids.push(el("p", "muted", `Le Word a été remplacé dans la ${vb.label}.`));
+        kids.push(el("p", "muted", "Le Word se compare par son texte : seul le texte de la lettre est comparé ici."));
+        out.replaceChildren(...kids);
+      } catch (e) { out.replaceChildren(el("p", "form-msg error", "Comparaison impossible : " + (e.message || e))); }
+      trigger.disabled = false;
+    }
+
+    // ----- Word : régénération et dépôt d'un nouveau Word -----
+    async function wordDeps() {
+      await Promise.all([loadScript(JSZIP, "JSZip"), loadScript(MAMMOTH, "mammoth")]);
+      return { JSZip: window.JSZip, mammoth: window.mammoth, sanitize: window.LetterParse.sanitize };
+    }
+    // Panneau sous les boutons ; un seul à la fois
+    function wordPanel(b, actions, title) {
+      b.querySelectorAll(".lt-word").forEach((x) => x.remove());
+      const box = el("section", "lt-word"), msg = el("p", "form-msg"), body = el("div", "lt-word-body"), bar = el("div", "btn-row");
+      box.setAttribute("aria-label", title);
+      msg.setAttribute("role", "status"); msg.setAttribute("aria-live", "polite");
+      box.append(el("h3", null, title), msg, body, bar);
+      b.insertBefore(box, actions.nextSibling);
+      return { box, body, bar, say: (t, cls) => { msg.className = "form-msg" + (cls ? " " + cls : ""); msg.textContent = t; }, close: () => box.remove() };
+    }
+    const LIMIT = "La mise en page fine du Word d'origine (colonnes, zones de texte, champs, images flottantes dans le corps) n'est pas reproduite ; l'en-tête, le pied de page, les styles et les marges sont conservés. L'ancien Word reste récupérable dans l'historique de la lettre.";
+    const writeError = (e) => (e.code === "42501" ? "Droit refusé : vous n'administrez pas la clinique de cette lettre."
+      : /introuvable/.test(e.message || "") ? "La lettre n'existe plus (supprimée par un autre administrateur)."
+        : e.code === "PGRST202" ? "La migration Word n'est pas encore appliquée."
+          : "Enregistrement impossible : " + (e.message || "erreur réseau") + ".");
+
+    async function regen(r, b, actions) {
+      const p = wordPanel(b, actions, "Régénérer le Word");
+      p.say("Lecture de la lettre et génération du Word…");
+      p.bar.append(btn("Annuler", "btn btn-outline", p.close));
+      let res, fresh;
+      try {
+        const { data, error } = await sb.from("letters").select("id, html, docx, updated_at").eq("id", r.id).single();
+        if (error || !data) throw new Error(error ? error.message : "lettre introuvable");
+        fresh = data;
+        res = await window.LetterDocx.regenerate(fresh.html, fresh.docx, await wordDeps());
+      } catch (e) { p.say("Régénération impossible : " + e.message, "error"); return; }
+      p.bar.replaceChildren();
+      if (!res.ok) {
+        p.say("Le contrôle a échoué : aucun Word n'a été enregistré.", "error");
+        const ul = el("ul", "lt-issues");
+        res.problems.forEach((x) => ul.append(el("li", null, x)));
+        p.body.append(ul);
+        if (res.kind === "illisible") p.body.append(el("p", "muted", "Le Word d'origine ne peut pas être relu : déposez un nouveau Word avec « Remplacer par un nouveau Word »."));
+        p.bar.append(btn("Fermer", "btn btn-outline", p.close));
+        return;
+      }
+      p.say("Contrôle réussi : le texte relu dans le Word produit est identique au texte de la lettre. Vérifiez l'aperçu avant d'enregistrer.", "ok");
+      p.body.append(el("p", "ug-note", LIMIT));
+      res.warnings.forEach((w) => p.body.append(el("p", "ug-note ug-attn", `Le Word d'origine contient ${w} : ils ne seront pas reproduits.`)));
+      const pre = el("pre", "lt-word-preview", res.preview || "(texte vide)");
+      pre.tabIndex = 0; pre.setAttribute("role", "region"); pre.setAttribute("aria-label", "Aperçu du texte du Word produit");
+      p.body.append(pre);
+      const save = btn("Enregistrer ce Word", "btn", async () => {
+        save.disabled = true; p.say("Enregistrement…");
+        // Le texte actuel est renvoyé tel quel : il rend le Word « à jour » sans changer le texte
+        const { error } = await sb.rpc("letters_save_word", { p_id: r.id, p_docx: res.base64, p_html: fresh.html, p_drugs: null, p_base: fresh.updated_at, p_reason: "Word régénéré" });
+        if (!error) { if (ctx.say) ctx.say(`Word de « ${r.title} » régénéré et enregistré.`, "ok"); return ctx.refresh(); }
+        save.disabled = false;
+        if (error.code !== "40001" && !/conflit/.test(error.message || "")) return p.say(writeError(error), "error");
+        p.say("Enregistrement refusé : la lettre a été modifiée par une autre personne. Rien n'a été écrasé.", "error");
+        const c = await choose("Lettre modifiée par une autre personne", "Cette lettre a été modifiée depuis la génération du Word. Régénérez le Word à partir du texte à jour.", [["Télécharger ce Word", "dl"], ["Régénérer à nouveau", "again", "btn"], ["Rester ici", "stay"]]);
+        if (c === "again") regen(r, b, actions); else if (c === "dl") saveBase64(res.base64, "verification-" + r.file);
+      });
+      p.bar.append(btn("Télécharger pour vérifier", "btn btn-outline", () => saveBase64(res.base64, "verification-" + r.file)), save, btn("Annuler", "btn btn-outline", p.close));
+      save.focus();
+    }
+
+    // Dépôt d'un Word sur cette lettre : lecture, comparaison avec le texte actuel, trois choix
+    function replaceWord(r, b, actions) {
+      const p = wordPanel(b, actions, "Remplacer par un nouveau Word");
+      p.say("");
+      const input = el("input"); input.type = "file"; input.accept = ".docx"; input.id = "lt-word-file";
+      const lab = el("label", null, "Nouveau Word (.docx, 20 Mo au plus) "); lab.append(input);
+      p.body.append(el("p", "muted", "Le texte du nouveau Word est comparé au texte actuel avant tout enregistrement. Le nom de fichier de la lettre ne change pas ; l'ancien état reste dans l'historique."), lab);
+      p.bar.append(btn("Annuler", "btn btn-outline", p.close));
+      const view = el("div", "lt-word-view");
+      p.body.append(view);
+      input.addEventListener("change", async () => {
+        const file = input.files[0];
+        input.value = "";
+        if (file) await compareFile(file);
+      });
+      async function compareFile(file) {
+        view.replaceChildren();
+        if (!/\.docx$/i.test(file.name)) return p.say("Choisissez un fichier Word (.docx).", "error");
+        if (file.size > MAX_DOCX) return p.say("Fichier trop volumineux : 20 Mo au plus.", "error");
+        const sig = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+        if (sig[0] !== 0x50 || sig[1] !== 0x4b || sig[2] !== 3 || sig[3] !== 4) return p.say("Ce fichier n'est pas un document Word (.docx) valide.", "error");
+        p.say("Lecture du Word et comparaison…");
+        let parsed, fresh;
+        try {
+          const deps = await wordDeps();
+          parsed = await window.LetterParse.fromDocx(file, deps.mammoth);
+          const { data, error } = await sb.from("letters").select("id, title, html, drugs, updated_at").eq("id", r.id).single();
+          if (error || !data) throw new Error(error ? error.message : "lettre introuvable");
+          fresh = data;
+        } catch (e) { return p.say("Lecture impossible : " + (e.message || e), "error"); }
+        const res = window.LetterDiff.compare(fresh.html || "", parsed.html);
+        const dc = drugsTable(fresh.drugs || [], parsed.drugs);
+        const kids = [el("h4", null, `Fichier : ${file.name}`), el("p", null, window.LetterDiff.summary(res))];
+        (parsed.warnings || []).forEach((w) => kids.push(el("p", "ug-note ug-attn", "Attention : " + w + ".")));
+        const lostTable = (fresh.drugs || []).length > 0 && parsed.drugs.length === 0;
+        if (lostTable) kids.push(el("p", "ug-note ug-attn", "Le tableau des médicaments n'est plus reconnu dans ce Word : enregistrer le texte viderait la liste des médicaments indexés."));
+        if (parsed.title && parsed.title !== fresh.title) kids.push(el("p", "muted", `Première ligne du nouveau Word : « ${parsed.title} ». Le titre de la lettre n'est pas modifié.`));
+        if (!res.tooLong) {
+          kids.push(window.LetterDiff.legend(document));
+          const cols = el("div", "lt-cmp");
+          const left = el("section"), right = el("section");
+          left.setAttribute("aria-label", "Texte actuel"); right.setAttribute("aria-label", "Texte du nouveau Word");
+          left.append(el("h4", null, "Texte actuel"), window.LetterDiff.render(res, { doc: document, side: "a" }));
+          right.append(el("h4", null, "Texte du nouveau Word"), window.LetterDiff.render(res, { doc: document, side: "b" }));
+          cols.append(left, right);
+          kids.push(cols);
+        }
+        kids.push(el("h4", null, "Médicaments, avant et après"), dc.changes ? el("p", null, `${plur(dc.changes, "ligne diffère", "lignes diffèrent")}.`) : el("p", "muted", "Aucun écart dans le tableau des médicaments."));
+        const wrap = el("div", "lg-wrap"); wrap.append(dc.table); kids.push(wrap);
+        const reason = `Word déposé : ${file.name}`.slice(0, 200);
+        const save = async (withText, trigger) => {
+          if (withText && lostTable && !(await OnconicDialog.confirm("Le tableau des médicaments n'est plus reconnu : la liste des médicaments indexés de la lettre sera vidée. Enregistrer quand même ?", { confirmLabel: "Enregistrer", danger: true, title: "Tableau des médicaments" }))) return;
+          trigger.disabled = true; p.say("Enregistrement…");
+          // Word seul : le texte reste ; s'il n'y a aucun écart de texte, le texte actuel est renvoyé pour que le Word reste « à jour »
+          const args = withText ? { p_html: parsed.html, p_drugs: parsed.drugs } : { p_html: res.changed ? null : fresh.html, p_drugs: null };
+          const { error } = await sb.rpc("letters_save_word", Object.assign({ p_id: r.id, p_docx: parsed.docx, p_base: fresh.updated_at, p_reason: reason }, args));
+          if (!error) { if (ctx.say) ctx.say(`Word déposé sur « ${r.title} »${withText ? " avec son texte" : " (texte inchangé : la lettre est signalée « Word périmé »)"}.`, "ok"); return ctx.refresh(); }
+          trigger.disabled = false;
+          if (error.code !== "40001" && !/conflit/.test(error.message || "")) return p.say(writeError(error), "error");
+          p.say("Enregistrement refusé : la lettre a été modifiée par une autre personne. Rien n'a été écrasé.", "error");
+          const c = await choose("Lettre modifiée par une autre personne", "Cette lettre a été modifiée depuis l'ouverture de la comparaison. Relancez la comparaison pour voir le texte à jour.", [["Copier le texte du nouveau Word", "copy"], ["Relancer la comparaison", "again", "btn"], ["Rester ici", "stay"]]);
+          if (c === "again") compareFile(file);
+          else if (c === "copy") { try { await navigator.clipboard.writeText(window.LetterDiff.text(parsed.html)); p.say("Texte du nouveau Word copié dans le presse-papiers.", "ok"); } catch { p.say("Copie impossible.", "error"); } }
+        };
+        const both = btn("Enregistrer le Word et le texte", "btn", () => save(true, both));
+        const only = btn("Enregistrer le Word seulement", "btn btn-outline", () => save(false, only));
+        both.disabled = !parsed.html.trim();
+        p.bar.replaceChildren(both, only, btn("Annuler", "btn btn-outline", p.close));
+        view.replaceChildren(...kids);
+        p.say("Comparaison prête : rien n'est enregistré tant que vous n'avez pas choisi.");
+        both.focus();
+      }
+      input.focus();
     }
 
     // Sélecteur de clinique du formulaire : seulement les cliniques que l'on administre
@@ -276,6 +515,15 @@
         hist.type = "button";
         hist.addEventListener("click", () => history(r, b, actions));
         actions.append(edit, del, hist);
+        if (ctx.word && window.LetterDocx && window.LetterDiff) {
+          const regenBtn = el("button", "btn " + (stale ? "" : "btn-outline ") + "ug-copy", "Régénérer le Word");
+          regenBtn.type = "button";
+          regenBtn.addEventListener("click", () => regen(r, b, actions));
+          const replBtn = el("button", "btn btn-outline ug-copy", "Remplacer par un nouveau Word");
+          replBtn.type = "button";
+          replBtn.addEventListener("click", () => replaceWord(r, b, actions));
+          actions.append(regenBtn, replBtn);
+        }
       }
       const letter = el("article", "lt-letter");
       // HTML déjà nettoyé à l'import ; nettoyé encore ici par sécurité

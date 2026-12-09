@@ -94,3 +94,32 @@
 .lg-batch-actions .btn { min-height: 44px; }
 .lg-batch-detail td { background: var(--mist); }
 @media (max-width: 640px) { .lg-batches .lg-table { min-width: 720px; } }
+
+/* Word d'une lettre et comparaison de textes (étape 5a) : panneau de régénération et de dépôt, comparaison côte à côte, historique. Cibles de 44 px. */
+.lt-word { margin: 0 0 var(--space-3); padding: var(--space-3); background: var(--white); border: 1px solid var(--navy-100); border-top: 3px solid var(--amber-500); display: grid; gap: var(--space-2); }
+.lt-word h3, .lt-word h4 { margin: 0; color: var(--navy-800); }
+.lt-word-body, .lt-word-view { display: grid; gap: var(--space-2); }
+.lt-word .btn { min-height: 44px; }
+.lt-word label { display: grid; gap: 4px; font-weight: 500; font-size: .9rem; color: var(--navy-800); }
+.lt-word input[type="file"] { font: inherit; min-height: 44px; padding: 8px 0; }
+.lt-word-preview { margin: 0; padding: var(--space-2); max-height: 22rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--mist); border: 1px solid var(--navy-100); font: inherit; font-size: .9rem; }
+.lt-word-preview:focus-visible, .lt-compare .ld-diff:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
+.lt-cmp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.lt-cmp > section { min-width: 0; padding: var(--space-2); border: 1px solid var(--navy-100); background: var(--white); max-height: 28rem; overflow: auto; }
+.lt-compare { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.lt-compare .btn, .lt-history .btn { min-height: 44px; }
+.lt-pick-cmp { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; vertical-align: middle; cursor: pointer; }
+.lt-pick-cmp input { width: 22px; height: 22px; }
+.lt-drugcmp td, .lt-drugcmp th { overflow-wrap: anywhere; }
+.ld-diff p { margin: 0 0 var(--space-2); }
+.ld-diff ins, .lt-drugcmp ins { text-decoration: underline; background: #d9f2dd; color: inherit; }
+.ld-diff del, .lt-drugcmp del { text-decoration: line-through; background: #f9d9d6; color: inherit; }
+.ld-legend ins { text-decoration: underline; background: #d9f2dd; }
+.ld-legend del { text-decoration: line-through; background: #f9d9d6; }
+.ld-li { padding-left: 1.4rem; position: relative; }
+.ld-li::before { content: "\2022"; position: absolute; left: .4rem; }
+.ld-h { font-weight: 600; color: var(--navy-800); }
+.ld-table { width: 100%; border-collapse: collapse; margin: 0 0 var(--space-2); font-size: .9rem; }
+.ld-table td { border: 1px solid var(--navy-200); padding: 4px 8px; vertical-align: top; }
+.ld-table td p { margin: 0 0 4px; }
+@media (max-width: 760px) { .lt-cmp { grid-template-columns: 1fr; } }

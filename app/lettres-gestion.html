@@ -19,18 +19,20 @@
   <link rel="stylesheet" href="/assets/css/dialog.css?v=20261204a">
   <link rel="stylesheet" href="/assets/css/split-view.css?v=20261113a">
   <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
-  <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209c">
+  <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209d">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
   <script src="/assets/js/letter-parse.js?v=20261209b" defer></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
-  <script src="/assets/js/lettres-bulk.js?v=20261209d" defer></script>
-  <script src="/assets/js/lettres-actions.js?v=20261209e" defer></script>
+  <script src="/assets/js/letter-diff.js?v=20261209a" defer></script>
+  <script src="/assets/js/letter-docx.js?v=20261209a" defer></script>
+  <script src="/assets/js/lettres-bulk.js?v=20261209e" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261209f" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
   <script src="/assets/js/lettres-editeur.js?v=20261209b" defer></script>
   <script src="/assets/js/lettres-lots.js?v=20261209a" defer></script>
-  <script src="/assets/js/lettres-gestion.js?v=20261209g" defer></script>
+  <script src="/assets/js/lettres-gestion.js?v=20261209h" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -156,7 +158,7 @@
                 <span>ou cliquez pour les choisir (.docx)</span>
               </div>
               <input type="file" id="lt-drop-input" accept=".docx" multiple hidden>
-              <p class="muted lt-help">Les champs sont préremplis à partir de chaque lettre : vérifiez-les puis enregistrez. Une lettre portant le même nom de fichier remplace l'existante et garde ses champs. Pour corriger une lettre déjà en ligne, ouvrez-la dans le tableau et cliquez sur « Modifier ».</p>
+              <p class="muted lt-help">Les champs sont préremplis à partir de chaque lettre : vérifiez-les puis enregistrez. Une lettre portant le même nom de fichier remplace l'existante et garde ses champs. Pour corriger une lettre déjà en ligne, ouvrez-la dans le tableau et cliquez sur « Modifier ». Pour remplacer le Word d'une lettre précise, quel que soit son nom de fichier, ouvrez-la et cliquez sur « Remplacer par un nouveau Word » : le texte est comparé avant l'enregistrement.</p>
               <div id="lt-editors"></div>
               <p class="form-msg" id="lt-drop-msg" role="status" aria-live="polite"></p>
             </details>
