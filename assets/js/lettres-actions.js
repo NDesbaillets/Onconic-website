@@ -121,7 +121,10 @@
       const ul = el("ul", "lt-issues");
       (data || []).forEach((v, i) => {
         const d = new Date(v.created_at);
-        const li = el("li", null, `Version ${v.n} : ${d.toLocaleDateString("fr-CH")} ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}, ${v.author || "système"}, ${v.reason || "modification"} `);
+        // Version créée par un lot : « lot n° X : description » (le motif la contient déjà ; sinon le numéro est ajouté)
+        const reason = v.reason || "modification";
+        const lot = v.batch_id && !reason.includes(`lot n° ${v.batch_id}`) ? ` (lot n° ${v.batch_id})` : "";
+        const li = el("li", null, `Version ${v.n} : ${d.toLocaleDateString("fr-CH")} ${d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" })}, ${v.author || "système"}, ${reason}${lot} `);
         if (i) {
           const btn = el("button", "btn btn-outline", "Restaurer");
           btn.type = "button";

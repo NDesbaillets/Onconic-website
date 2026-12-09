@@ -74,3 +74,23 @@
   .lg-edit-toolbar { position: static; }
   .lg-tool-group { flex: 1 1 100%; }
 }
+
+/* Opérations en lot (étape 4) : paramètres, aperçu, progression, rapport, historique des lots. Cibles de 44 px. */
+.lt-bulk-params { display: grid; gap: var(--space-3); }
+.lt-bulk-params .lt-check input, .lt-bulk-list .lt-check input, .lt-bulk-table td input { width: 22px; height: 22px; flex: none; }
+.lt-bulk-list .lt-check { min-height: 44px; }
+.lt-bulk-list > li.is-unchanged, .lt-bulk-table tr.is-unchanged { opacity: .6; background: var(--mist); }
+.lt-bulk-list mark { background: var(--amber-50); color: inherit; font-weight: 500; padding: 0 2px; }
+.lt-bulk-table td:first-child { width: 48px; text-align: center; }
+.lt-bulk-out .btn, .lt-bulk-report .btn, .lt-bulk-params + .btn { min-height: 44px; }
+.lg-progress { display: grid; gap: 4px; }
+.lg-progress progress { width: 100%; height: 14px; accent-color: var(--navy-800); }
+.lg-progress p { margin: 0; }
+.lt-bulk-report { display: grid; gap: var(--space-2); }
+.lt-bulk-report .btn { justify-self: start; }
+.lg-batches { margin-top: var(--space-2); }
+.lg-batches .lg-table th[scope="row"] { font-weight: 500; white-space: nowrap; }
+.lg-batch-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lg-batch-actions .btn { min-height: 44px; }
+.lg-batch-detail td { background: var(--mist); }
+@media (max-width: 640px) { .lg-batches .lg-table { min-width: 720px; } }

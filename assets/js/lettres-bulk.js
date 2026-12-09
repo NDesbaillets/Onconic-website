@@ -1,6 +1,7 @@
-// Lettres d'assurance : changer en bloc le nom commercial ou la firme d'une substance (outil admin).
-// Le remplacement vise la ligne de la substance dans le tableau « Médicament demandé » (colonne nom commercial + firme), en option
-// aussi le corps de la lettre. Il s'applique au texte affiché, aux médicaments indexés et au fichier Word d'origine.
+// Lettres d'assurance : opérations en lot sur la sélection de la page de gestion (étape 4) : nom commercial ou firme d'une substance,
+// code d'indication, rechercher et remplacer dans le texte, champs de la fiche, suppression. Parcours : paramètres, aperçu, application
+// par paquets de 25 (letters_batch_begin, letters_batch_apply, letters_batch_close), rapport, annulation du lot. Le calcul se fait ici
+// (texte, tableau, Word) ; le serveur applique, contrôle les droits par clinique et la concurrence (base = updated_at lu à l'aperçu).
 (function (root) {
   const JSZIP = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
   const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -10,22 +11,37 @@
 
   // ----- Remplacement dans une suite de nœuds de texte (un paragraphe) -----
   // Gère un texte coupé en plusieurs morceaux (changement de mise en forme au milieu du nom) ; garde la mise en forme du premier morceau.
-  // nodes : [{ get(), set(v) }]. Renvoie le nombre de remplacements. La casse est ignorée à la recherche.
-  function replaceInNodes(nodes, find, repl) {
+  // nodes : [{ get(), set(v) }]. Renvoie le nombre d'occurrences. Texte exact, sans expression régulière.
+  // opts : { matchCase (défaut non), wholeWord (défaut non), excerpts (tableau où ajouter { before, found, after }) }
+  const isWordChar = (c) => !!c && (c.toLowerCase() !== c.toUpperCase() || (c >= "0" && c <= "9"));
+  function findHits(full, find, opts) {
+    opts = opts || {};
+    if (!find) return { hits: [], len: 0 };
+    let hay = opts.matchCase ? full : full.toLowerCase(), needle = opts.matchCase ? find : find.toLowerCase();
+    if (hay.length !== full.length || needle.length !== find.length) { hay = full; needle = find; }   // minuscules de longueur différente : comparaison exacte
+    const edgeL = isWordChar(needle[0]), edgeR = isWordChar(needle[needle.length - 1]);
+    const hits = [];
+    for (let i = hay.indexOf(needle); i >= 0;) {
+      const e = i + needle.length;
+      if (opts.wholeWord && ((edgeL && isWordChar(full[i - 1])) || (edgeR && isWordChar(full[e])))) { i = hay.indexOf(needle, i + 1); continue; }
+      hits.push(i);
+      i = hay.indexOf(needle, e);
+    }
+    return { hits, len: needle.length };
+  }
+  function replaceInNodes(nodes, find, repl, opts) {
     if (!find) return 0;
     const texts = nodes.map((n) => n.get());
     const full = texts.join("");
-    let hay = full.toLowerCase(), needle = find.toLowerCase();
-    if (hay.length !== full.length || needle.length !== find.length) { hay = full; needle = find; }
+    const { hits, len } = findHits(full, find, opts);
     const lens = texts.map((t) => t.length);
     const starts = [];
     let p = 0;
     for (const l of lens) { starts.push(p); p += l; }
-    const hits = [];
-    for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + needle.length)) hits.push(i);
+    if (opts && opts.excerpts) for (const s of hits) opts.excerpts.push({ before: full.slice(Math.max(0, s - 40), s), found: full.slice(s, s + len), after: full.slice(s + len, s + len + 40) });
     const nodeAt = (pos) => { for (let i = 0; i < lens.length; i++) if (pos < starts[i] + lens[i]) return i; return lens.length - 1; };
     for (let h = hits.length - 1; h >= 0; h--) {
-      const s = hits[h], e = s + needle.length;
+      const s = hits[h], e = s + len;
       const i0 = nodeAt(s), i1 = nodeAt(e - 1);
       if (i0 === i1) texts[i0] = texts[i0].slice(0, s - starts[i0]) + repl + texts[i0].slice(e - starts[i0]);
       else {
@@ -34,7 +50,7 @@
         texts[i1] = texts[i1].slice(e - starts[i1]);
       }
     }
-    nodes.forEach((n, i) => { if (hits.length && texts[i] !== n.get()) n.set(texts[i]); });
+    nodes.forEach((n, i) => { if (hits.length && texts[i] !== n.get()) { n.set(texts[i]); if (opts) opts.changed = true; } });
     return hits.length;
   }
 
@@ -50,28 +66,41 @@
   const firstLine = (cell) => [...cell.querySelectorAll("p")].map((p) => p.textContent.trim()).find(Boolean) || cell.textContent.trim();
   const cellLines = (cell) => { const ps = [...cell.querySelectorAll("p")].map((p) => p.textContent.trim()).filter(Boolean); return (ps.length ? ps : [cell.textContent.trim()]).join(" / "); };
 
-  // spec : { substance (normalisée), changes: [{find, repl}], body: bool }
+  // spec : { substance (normalisée ou absente), col (colonne de la ligne de la substance : 1 nom commercial et firme, 2 code d'indication),
+  //          changes: [{find, repl}], body: bool (avec substance : aussi hors tableau), scope: "table" | "body" | "all" (défaut : table, ou all si body),
+  //          matchCase, wholeWord, excerpts: bool }
+  // Le « tableau » est celui des médicaments (isDrugTable) ; « hors tableau » est tout le reste. Sans effet réel (texte identique après
+  // remplacement), les comptes sont remis à zéro.
+  const scopeOf = (spec) => spec.scope || (spec.body ? "all" : "table");
   function patchHtml(html, spec) {
     const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
     const table = [...doc.querySelectorAll("table")].find(isDrugTable);
-    const out = { html, tableCount: 0, bodyCount: 0, rows: [] };
-    if (table) {
-      for (const tr of table.querySelectorAll("tr")) {
-        const cells = [...tr.children];
-        if (cells.length < 2 || !norm(firstLine(cells[0])).includes(spec.substance)) continue;
-        const before = cellLines(cells[1]);
-        const blocks = leafBlocks(cells[1]);
-        for (const b of blocks.length ? blocks : [cells[1]]) for (const c of spec.changes) out.tableCount += replaceInNodes(htmlNodes(b), c.find, c.repl);
-        out.rows.push({ before, after: cellLines(cells[1]) });
-      }
+    const out = { html, tableCount: 0, bodyCount: 0, rows: [], excerpts: [], changed: false };
+    const baseline = doc.body.innerHTML;
+    const opts = { matchCase: !!spec.matchCase, wholeWord: !!spec.wholeWord, excerpts: spec.excerpts ? out.excerpts : null };
+    const scope = scopeOf(spec);
+    const run = (b, key) => { for (const c of spec.changes) out[key] += replaceInNodes(htmlNodes(b), c.find, c.repl, opts); };
+    if (table && scope !== "body") {
+      if (spec.substance) {
+        for (const tr of table.querySelectorAll("tr")) {
+          const cells = [...tr.children], col = spec.col || 1;
+          if (cells.length <= col || !norm(firstLine(cells[0])).includes(spec.substance)) continue;
+          const before = cellLines(cells[col]);
+          const blocks = leafBlocks(cells[col]);
+          for (const b of blocks.length ? blocks : [cells[col]]) run(b, "tableCount");
+          out.rows.push({ before, after: cellLines(cells[col]) });
+        }
+      } else for (const b of leafBlocks(table)) run(b, "tableCount");
     }
-    if (spec.body) {
+    if (scope !== "table") {
       for (const b of leafBlocks(doc.body)) {
         if (table && table.contains(b)) continue;
-        for (const c of spec.changes) out.bodyCount += replaceInNodes(htmlNodes(b), c.find, c.repl);
+        run(b, "bodyCount");
       }
     }
     out.html = doc.body.innerHTML;
+    out.changed = out.html !== baseline;
+    if (!out.changed) { out.tableCount = 0; out.bodyCount = 0; out.rows = []; out.excerpts = []; }
     return out;
   }
 
@@ -92,7 +121,7 @@
   }));
   const pText = (p) => [...p.getElementsByTagNameNS(W, "t")].map((t) => t.textContent).join("").trim();
 
-  // Renvoie { changed, tableCount, bodyCount, base64 } ; base64 seulement si le Word a changé
+  // Renvoie { changed, tableCount, bodyCount, base64 } ; base64 seulement si le Word a changé (mêmes options que patchHtml)
   async function patchDocx(base64, spec) {
     await loadScript(JSZIP, "JSZip");
     const zip = await root.JSZip.loadAsync(base64, { base64: true });
@@ -102,24 +131,29 @@
     if (doc.getElementsByTagName("parsererror").length) return { changed: false, tableCount: 0, bodyCount: 0, error: "XML illisible" };
     const table = [...doc.getElementsByTagNameNS(W, "tbl")].find(isDrugTable);
     const res = { changed: false, tableCount: 0, bodyCount: 0 };
-    if (table) {
-      for (const tr of kids(table, "tr")) {
-        const cells = kids(tr, "tc");
-        if (cells.length < 2) continue;
-        const first = paras(cells[0]).map(pText).find(Boolean) || "";
-        if (!norm(first).includes(spec.substance)) continue;
-        for (const p of paras(cells[1])) for (const c of spec.changes) res.tableCount += replaceInNodes(runs(p), c.find, c.repl);
-      }
+    const opts = { matchCase: !!spec.matchCase, wholeWord: !!spec.wholeWord };
+    const scope = scopeOf(spec);
+    const run = (p, key) => { for (const c of spec.changes) res[key] += replaceInNodes(runs(p), c.find, c.repl, opts); };
+    if (table && scope !== "body") {
+      if (spec.substance) {
+        for (const tr of kids(table, "tr")) {
+          const cells = kids(tr, "tc"), col = spec.col || 1;
+          if (cells.length <= col) continue;
+          const first = paras(cells[0]).map(pText).find(Boolean) || "";
+          if (!norm(first).includes(spec.substance)) continue;
+          for (const p of paras(cells[col])) run(p, "tableCount");
+        }
+      } else for (const p of paras(table)) run(p, "tableCount");
     }
-    if (spec.body) {
+    if (scope !== "table") {
       for (const p of paras(doc)) {
         if (table && table.contains(p)) continue;
-        for (const c of spec.changes) res.bodyCount += replaceInNodes(runs(p), c.find, c.repl);
+        run(p, "bodyCount");
       }
     }
-    if (!res.tableCount && !res.bodyCount) return res;
+    if (!opts.changed) return { changed: false, tableCount: 0, bodyCount: 0 };   // remplacement sans effet : le Word n'est pas réécrit
     let xml = new XMLSerializer().serializeToString(doc);
-    if (!/^<\?xml/.test(xml)) xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + xml;
+    if (!xml.startsWith("<?xml")) xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + xml;
     zip.file("word/document.xml", xml);
     res.base64 = await zip.generateAsync({ type: "base64", compression: "DEFLATE", compressionOptions: { level: 6 } });
     res.changed = true;
@@ -129,145 +163,416 @@
   // ----- Interface -----
   function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   const button = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); return b; };
-  const fmt = (d) => new Date(d).toLocaleDateString("fr-CH");
+  const plur = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+  const MAX_LETTERS = 500, MAX_DELETE = 200, PACKET = 25;
+  const REASONS = { conflit: "modifiée par quelqu'un d'autre depuis l'aperçu", droit: "droit refusé (clinique que vous n'administrez pas)", introuvable: "introuvable (supprimée entre-temps)", identique: "identique (rien à changer)" };
+  const splitList = (v) => String(v || "").split(";").map((x) => x.trim()).filter(Boolean);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const lab = (t, input) => { const l = el("label", null, t); l.append(input); return l; };
+  const field = (aria, ph, max) => { const i = el("input"); i.setAttribute("aria-label", aria); if (ph) i.placeholder = ph; i.autocomplete = "off"; if (max) i.maxLength = max; return i; };
+  const select = (aria, options) => { const s = el("select"); s.setAttribute("aria-label", aria); options.forEach(([v, t]) => s.append(new Option(t, v))); return s; };
+  const check = (text) => { const i = el("input"); i.type = "checkbox"; const l = el("label", "lt-check", null); l.append(i, " " + text); return [l, i]; };
 
+  // ctx : { sb, getRows() (lettres de la sélection : id, title, clinic, drugs, html, updated_at, lines, trial, keywords, note, diagnosis, markers),
+  //         refresh(), sanitize(html), clinicOptions(select, courante), undoBatch(id) (facultatif), onBatch() (facultatif) }
   function init(ctx) {
-    const { sb, getRows, refresh, sanitize } = ctx;
+    const { sb, getRows, sanitize } = ctx;
     const box = document.getElementById("lt-subst-body");
     if (!box) return;
-    let affected = [], preview = null;
+    let preview = null, busy = false, op = null, def = null;
+    const L = () => root.LetterParse;
+    const lineLabel = (c) => (L().LINES.find((x) => x[0] === c) || [c, c])[1];
 
-    box.append(el("p", "muted", "Remplace le nom commercial et/ou la firme d'une substance dans toutes les lettres qui la contiennent : tableau « Médicament demandé », médicaments indexés et fichier Word. Vous vérifiez l'aperçu avant d'appliquer."));
-    const q = el("input"); q.setAttribute("list", "lt-subst-list"); q.placeholder = "ex. pemetrexed"; q.autocomplete = "off"; q.setAttribute("aria-label", "Substance");
-    const list = el("datalist"); list.id = "lt-subst-list";
-    const lab = (t, input) => { const l = el("label", null, t); l.append(input); return l; };
-    const info = el("p", "muted", "");
-    const selOld = (t) => { const s = el("select"); s.setAttribute("aria-label", t); return s; };
-    const oldBrand = selOld("Ancien nom commercial"), oldCompany = selOld("Ancienne firme");
-    const newBrand = el("input"); newBrand.setAttribute("aria-label", "Nouveau nom commercial"); newBrand.placeholder = "Nouveau nom commercial";
-    const newCompany = el("input"); newCompany.setAttribute("aria-label", "Nouvelle firme"); newCompany.placeholder = "Nouvelle firme";
-    const grid = el("div", "lt-bulk-grid");
-    grid.append(lab("Ancien nom commercial", oldBrand), lab("Nouveau nom commercial", newBrand), lab("Ancienne firme", oldCompany), lab("Nouvelle firme", newCompany));
-    const bodyOpt = el("input"); bodyOpt.type = "checkbox";
-    const bodyLab = el("label", "lt-check", null); bodyLab.append(bodyOpt, " Remplacer aussi dans le texte de la lettre (hors tableau)");
+    const opSel = select("Opération en lot", []);
+    const params = el("div", "lt-bulk-params");
     const msg = el("p", "form-msg"); msg.setAttribute("role", "status"); msg.setAttribute("aria-live", "polite");
     const out = el("div", "lt-bulk-out");
-    const log = el("div", "lt-bulk-log");
-    box.append(lab("Substance", q), list, info, grid, bodyLab, button("Aperçu", "btn btn-outline", showPreview), msg, out, log);
+    const prog = el("div", "lg-progress"); prog.hidden = true;
+    const bar = el("progress"); bar.setAttribute("aria-label", "Progression du lot");
+    const progText = el("p", null, ""); progText.setAttribute("role", "status"); progText.setAttribute("aria-live", "polite");
+    prog.append(bar, progText);
+    const report = el("div", "lt-bulk-report"); report.setAttribute("role", "status"); report.setAttribute("aria-live", "polite");
+    const previewBtn = button("Aperçu", "btn btn-outline", showPreview);
+    box.append(el("p", "muted", "Les modifications portent sur les lettres sélectionnées. Vous vérifiez l'aperçu avant d'appliquer ; chaque lot reçoit un numéro et peut être annulé en un clic depuis l'historique des lots."),
+      lab("Opération", opSel), params, previewBtn, msg, out, prog, report);
 
-    const subst = () => norm(q.value);
-    function substances() {
-      const m = new Map();
-      for (const r of getRows()) for (const d of r.drugs) { const k = norm(d.substance); if (k && !m.has(k)) m.set(k, d.substance); }
-      return [...m.values()].sort((a, b) => a.localeCompare(b));
-    }
-    function refreshList() { list.replaceChildren(...substances().map((s) => { const o = el("option"); o.value = s; return o; })); }
-    const matches = (d, s) => norm(d.substance).includes(s);
-
-    function onSubstance() {
-      preview = null; out.replaceChildren(); msg.textContent = "";
-      const s = subst();
-      affected = s.length >= 3 ? getRows().filter((r) => r.drugs.some((d) => matches(d, s))) : [];
-      const brands = new Map(), companies = new Map();
-      for (const r of affected) for (const d of r.drugs.filter((x) => matches(x, s))) {
-        if (d.brand) brands.set(d.brand, (brands.get(d.brand) || 0) + 1);
-        if (d.company) companies.set(d.company, (companies.get(d.company) || 0) + 1);
-      }
-      const fill = (sel, map) => {
-        sel.replaceChildren(new Option("— inchangé —", ""));
-        [...map].sort((a, b) => b[1] - a[1]).forEach(([v, n]) => sel.append(new Option(`${v} (${n})`, v)));
-      };
-      fill(oldBrand, brands); fill(oldCompany, companies);
-      info.textContent = s.length < 3 ? "" : affected.length ? `${affected.length} lettre${affected.length > 1 ? "s" : ""} contiennent cette substance.` : "Aucune lettre ne contient cette substance.";
-    }
-    q.addEventListener("input", onSubstance);
-
-    function spec() {
-      const changes = [];
-      if (oldBrand.value && newBrand.value.trim()) changes.push({ find: oldBrand.value, repl: newBrand.value.trim(), field: "brand" });
-      if (oldCompany.value && newCompany.value.trim()) changes.push({ find: oldCompany.value, repl: newCompany.value.trim(), field: "company" });
-      return { substance: subst(), changes, body: bodyOpt.checked };
-    }
     const fail = (t) => { msg.className = "form-msg error"; msg.textContent = t; return false; };
+    function invalidate() { if (busy) return; preview = null; out.replaceChildren(); msg.className = "form-msg"; msg.textContent = ""; }
+    params.addEventListener("input", invalidate);
+    params.addEventListener("change", invalidate);
 
-    function showPreview() {
-      out.replaceChildren(); msg.className = "form-msg"; msg.textContent = "";
-      const sp = spec();
-      if (sp.substance.length < 3 || !affected.length) return fail("Choisissez d'abord une substance présente dans les lettres.");
-      if ((oldBrand.value && !newBrand.value.trim()) || (oldCompany.value && !newCompany.value.trim())) return fail("Indiquez le nouveau texte à côté de chaque ancien texte choisi.");
-      if (!sp.changes.length) return fail("Choisissez un ancien nom commercial ou une ancienne firme, et le nouveau texte.");
-      preview = affected.map((r) => Object.assign({ r }, patchHtml(r.html, sp)));
-      const ul = el("ul", "lt-bulk-list");
-      preview.forEach((p, i) => {
-        const n = p.tableCount + p.bodyCount;
-        const li = el("li");
-        const c = el("input"); c.type = "checkbox"; c.checked = n > 0; c.disabled = n === 0; c.dataset.i = String(i);
-        c.setAttribute("aria-label", "Modifier " + p.r.title);
-        const l = el("label", "lt-check", null); l.append(c, " ", el("strong", null, p.r.title));
-        li.append(l);
-        if (n === 0) li.append(el("p", "muted", "Texte à remplacer introuvable dans cette lettre : aucun changement."));
-        p.rows.forEach((x) => li.append(el("p", "lt-bulk-diff", `Tableau : ${x.before}  →  ${x.after}`)));
-        if (p.bodyCount) li.append(el("p", "lt-bulk-diff", `Texte de la lettre : ${p.bodyCount} remplacement${p.bodyCount > 1 ? "s" : ""}`));
-        ul.append(li);
+    // ----- Choix d'une substance (opérations 1 et 2) -----
+    const matches = (d, s) => norm(d.substance).includes(s);
+    function substanceBlock() {
+      const q = field("Substance", "ex. pemetrexed");
+      q.setAttribute("list", "lt-subst-list");
+      const list = el("datalist"); list.id = "lt-subst-list";
+      const info = el("p", "muted", "");
+      const known = new Map();
+      for (const r of getRows()) for (const d of r.drugs) { const k = norm(d.substance); if (k && !known.has(k)) known.set(k, d.substance); }
+      list.replaceChildren(...[...known.values()].sort((a, b) => a.localeCompare(b)).map((s) => { const o = el("option"); o.value = s; return o; }));
+      const api = {
+        nodes: [lab("Substance", q), list, info], input: q, onSubstance: () => {},
+        key: () => norm(q.value), raw: () => q.value.trim(),
+        // nom complet de la substance trouvée dans les lettres (la saisie peut n'être qu'un début de nom)
+        name() { const r = api.affected()[0], d = r && r.drugs.find((x) => matches(x, api.key())); return d ? d.substance : q.value.trim(); },
+        affected: () => (api.key().length >= 3 ? getRows().filter((r) => r.drugs.some((d) => matches(d, api.key()))) : []),
+        tally(field) {
+          const m = new Map();
+          for (const r of api.affected()) for (const d of r.drugs.filter((x) => matches(x, api.key()))) if (d[field]) m.set(d[field], (m.get(d[field]) || 0) + 1);
+          return [...m].sort((a, b) => b[1] - a[1]);
+        }
+      };
+      q.addEventListener("input", () => {
+        const n = api.affected().length;
+        info.textContent = api.key().length < 3 ? "" : n ? `${plur(n, "lettre contient", "lettres contiennent")} cette substance.` : "Aucune lettre ne contient cette substance.";
+        api.onSubstance();
       });
-      const total = preview.filter((p) => p.tableCount + p.bodyCount > 0).length;
-      out.append(el("p", null, `${total} lettre${total > 1 ? "s" : ""} sur ${preview.length} seraient modifiées. Décochez celles à laisser telles quelles.`), ul,
-        button("Appliquer aux lettres cochées", "btn", apply));
+      return api;
+    }
+    const fill = (sel, tally, first) => { sel.replaceChildren(new Option(first, "")); tally.forEach(([v, n]) => sel.append(new Option(`${v} (${n})`, v))); };
+
+    // ----- Opérations : chacune construit ses paramètres et calcule, par lettre, ce qui change -----
+    // build() renvoie { check() : message d'erreur ou null, label, params, plan(row) : { n, lines, patch, docx } }
+    // patch : { html?, drugs?, fields?, delete? } ; docx : spec pour patchDocx ou null
+    const OPS = {
+      brand_company: ["Nom commercial ou firme d'une substance", () => {
+        const sub = substanceBlock();
+        const oldBrand = select("Ancien nom commercial", []), oldCompany = select("Ancienne firme", []);
+        const newBrand = field("Nouveau nom commercial", "Nouveau nom commercial", 200), newCompany = field("Nouvelle firme", "Nouvelle firme", 200);
+        const grid = el("div", "lt-bulk-grid");
+        grid.append(lab("Ancien nom commercial", oldBrand), lab("Nouveau nom commercial", newBrand), lab("Ancienne firme", oldCompany), lab("Nouvelle firme", newCompany));
+        const [bodyLab, bodyOpt] = check("Remplacer aussi dans le texte (hors tableau)");
+        sub.onSubstance = () => { fill(oldBrand, sub.tally("brand"), "(inchangé)"); fill(oldCompany, sub.tally("company"), "(inchangé)"); };
+        sub.onSubstance();
+        const changes = () => {
+          const c = [];
+          if (oldBrand.value && newBrand.value.trim()) c.push({ find: oldBrand.value, repl: newBrand.value.trim(), field: "brand" });
+          if (oldCompany.value && newCompany.value.trim()) c.push({ find: oldCompany.value, repl: newCompany.value.trim(), field: "company" });
+          return c;
+        };
+        const spec = () => ({ substance: sub.key(), changes: changes(), body: bodyOpt.checked });
+        return {
+          nodes: [...sub.nodes, grid, bodyLab],
+          check() {
+            if (sub.key().length < 3 || !sub.affected().length) return "Choisissez d'abord une substance présente dans les lettres sélectionnées.";
+            if ((oldBrand.value && !newBrand.value.trim()) || (oldCompany.value && !newCompany.value.trim())) return "Indiquez le nouveau texte à côté de chaque ancien texte choisi.";
+            if (!changes().length) return "Choisissez un ancien nom commercial ou une ancienne firme, et le nouveau texte.";
+            return null;
+          },
+          rows: () => sub.affected(),
+          label() { return `${sub.name()} : ${changes().map((c) => (c.field === "brand" ? "nom commercial" : "firme") + ` « ${c.find} » → « ${c.repl} »`).join(" ; ")}${bodyOpt.checked ? " (texte inclus)" : ""}`; },
+          params() { return { substance: sub.name(), changes: changes(), body: bodyOpt.checked }; },
+          plan(row) {
+            const sp = spec();
+            const p = patchHtml(row.html, sp);
+            const n = p.tableCount + p.bodyCount;
+            const drugs = row.drugs.map((d) => {
+              if (!matches(d, sp.substance)) return d;
+              const nd = Object.assign({}, d);
+              for (const c of sp.changes) if (norm(nd[c.field]) === norm(c.find)) nd[c.field] = c.repl;
+              return nd;
+            });
+            const lines = p.rows.map((x) => `Tableau : ${x.before}  →  ${x.after}`);
+            if (p.bodyCount) lines.push(`Texte de la lettre : ${plur(p.bodyCount, "remplacement", "remplacements")}`);
+            return { n, lines, patch: n ? { html: p.html, drugs } : {}, docx: n ? sp : null };
+          }
+        };
+      }],
+      drug_code: ["Code d'indication d'une substance", () => {
+        const sub = substanceBlock();
+        const oldCode = select("Ancien code d'indication", []);
+        const newCode = field("Nouveau code d'indication", "Nouveau texte du code", 300);
+        const grid = el("div", "lt-bulk-grid");
+        grid.append(lab("Ancien code d'indication", oldCode), lab("Nouveau code d'indication", newCode));
+        sub.onSubstance = () => fill(oldCode, sub.tally("code"), "(choisir)");
+        sub.onSubstance();
+        const spec = () => ({ substance: sub.key(), col: 2, changes: [{ find: oldCode.value, repl: newCode.value.trim() }], body: false });
+        return {
+          nodes: [...sub.nodes, grid],
+          check() {
+            if (sub.key().length < 3 || !sub.affected().length) return "Choisissez d'abord une substance présente dans les lettres sélectionnées.";
+            if (!oldCode.value) return "Choisissez le code d'indication à remplacer.";
+            if (!newCode.value.trim()) return "Indiquez le nouveau code d'indication.";
+            return null;
+          },
+          rows: () => sub.affected(),
+          label() { return `${sub.name()} : code d'indication « ${oldCode.value} » → « ${newCode.value.trim()} »`; },
+          params() { return { substance: sub.name(), old: oldCode.value, new: newCode.value.trim() }; },
+          plan(row) {
+            const sp = spec();
+            const p = patchHtml(row.html, sp);
+            const n = p.tableCount;
+            // Le code indexé suit le texte du tableau (base de prise en charge et filtres) : seulement si le texte a été trouvé
+            const drugs = row.drugs.map((d) => {
+              if (!matches(d, sp.substance) || norm(d.code) !== norm(oldCode.value)) return d;
+              const code = newCode.value.trim();
+              return Object.assign({}, d, { code, art71: L().art71(code), offLabel: L().art71(code) === "a" });
+            });
+            return { n, lines: p.rows.map((x) => `Tableau : ${x.before}  →  ${x.after}`), patch: n ? { html: p.html, drugs } : {}, docx: n ? sp : null };
+          }
+        };
+      }],
+      text_replace: ["Rechercher et remplacer dans le texte", () => {
+        const find = field("Texte à rechercher", "3 caractères au moins", 300), repl = field("Remplacer par", "Nouveau texte", 300);
+        const [caseLab, caseOpt] = check("Respecter la casse");
+        const [wordLab, wordOpt] = check("Mot entier");
+        const scope = select("Portée", [["all", "Partout"], ["table", "Tableau des médicaments"], ["body", "Hors tableau"]]);
+        const grid = el("div", "lt-bulk-grid");
+        grid.append(lab("Rechercher (texte exact)", find), lab("Remplacer par", repl), lab("Portée", scope));
+        const spec = () => ({ substance: null, changes: [{ find: find.value, repl: repl.value }], scope: scope.value, matchCase: caseOpt.checked, wholeWord: wordOpt.checked, excerpts: true });
+        return {
+          nodes: [grid, caseLab, wordLab],
+          check() { return find.value.length < 3 ? "Saisissez au moins 3 caractères à rechercher." : null; },
+          rows: () => getRows(),
+          label() { return `Remplacer « ${find.value} » par « ${repl.value} »`; },
+          params() { return { find: find.value, repl: repl.value, matchCase: caseOpt.checked, wholeWord: wordOpt.checked, scope: scope.value }; },
+          plan(row) {
+            const sp = spec();
+            const p = patchHtml(row.html, sp);
+            const n = p.tableCount + p.bodyCount;
+            const lines = [`${plur(n, "occurrence", "occurrences")}${p.tableCount && p.bodyCount ? ` (tableau : ${p.tableCount}, hors tableau : ${p.bodyCount})` : ""}`];
+            // Médicaments indexés recalculés quand le tableau change, si leur nombre reste le même (sinon laissés tels quels)
+            let drugs = row.drugs;
+            if (p.tableCount) { const d = L().drugs(p.html); if (d.length === row.drugs.length) drugs = d; }
+            return { n, lines, excerpts: p.excerpts.slice(0, 3), patch: n ? { html: p.html, drugs } : {}, docx: n ? sp : null };
+          }
+        };
+      }],
+      fields: ["Champs de la fiche", () => {
+        const which = select("Champ à modifier", [["clinic", "Clinique (déplacer)"], ["lines", "Lignes thérapeutiques"], ["trial", "Étude de référence"], ["keywords", "Mots-clés"], ["note", "Remarque interne"], ["diagnosis", "Diagnostic"], ["markers", "Marqueurs"]]);
+        const holder = el("div", "lt-bulk-grid");
+        const dest = el("select"); dest.setAttribute("aria-label", "Clinique de destination");
+        ctx.clinicOptions(dest, "");
+        const mode = select("Action", [["add", "Ajouter"], ["remove", "Retirer"]]);
+        const lineSel = select("Ligne thérapeutique", L().LINES.map(([v, t]) => [v, t]));
+        const word = field("Mot-clé", "Mot-clé", 200);
+        const val = field("Nouvelle valeur", "Nouvelle valeur", 1000);
+        const [clearLab, clearOpt] = check("Effacer la remarque");
+        const rebuild = () => {
+          const w = which.value;
+          holder.replaceChildren(...(w === "clinic" ? [lab("Clinique de destination", dest)] : w === "lines" ? [lab("Action", mode), lab("Ligne", lineSel)]
+            : w === "keywords" ? [lab("Action", mode), lab("Mot-clé", word)] : w === "note" ? [lab("Nouvelle remarque", val), clearLab] : [lab("Nouvelle valeur", val)]));
+        };
+        which.addEventListener("change", rebuild);
+        rebuild();
+        const NAMES = { clinic: "clinique", lines: "lignes", trial: "étude de référence", keywords: "mots-clés", note: "remarque", diagnosis: "diagnostic", markers: "marqueurs" };
+        const show = (w, v) => (w === "lines" ? (v || []).map(lineLabel).join(", ") : v) || "(vide)";
+        return {
+          nodes: [lab("Champ", which), holder, el("p", "muted", "Le texte de la lettre et le Word ne changent pas.")],
+          check() {
+            const w = which.value;
+            if (w === "clinic" && !dest.value) return "Choisissez la clinique de destination.";
+            if (w === "keywords" && !word.value.trim()) return "Saisissez le mot-clé.";
+            if (["trial", "diagnosis", "markers"].includes(w) && !val.value.trim()) return "Saisissez la nouvelle valeur.";
+            if (w === "note" && !val.value.trim() && !clearOpt.checked) return "Saisissez la remarque ou cochez « Effacer la remarque ».";
+            return null;
+          },
+          table: true,
+          rows: () => getRows(),
+          label() {
+            const w = which.value;
+            return `Champ « ${NAMES[w]} » : ${w === "clinic" ? "déplacer vers " + dest.value : w === "lines" || w === "keywords" ? (mode.value === "add" ? "ajouter " : "retirer ") + (w === "lines" ? lineLabel(lineSel.value) : word.value.trim()) : w === "note" && clearOpt.checked ? "effacer" : "remplacer par « " + val.value.trim() + " »"}`;
+          },
+          params() { return { field: which.value, mode: mode.value, value: which.value === "clinic" ? dest.value : which.value === "lines" ? lineSel.value : which.value === "keywords" ? word.value.trim() : val.value.trim(), clear: clearOpt.checked }; },
+          plan(row) {
+            const w = which.value;
+            let next;
+            if (w === "clinic") next = norm(row.clinic) === norm(dest.value) ? row.clinic : dest.value;
+            else if (w === "lines") {
+              const cur = row.lines || [];
+              next = L().LINES.map((x) => x[0]).filter((c) => (c === lineSel.value ? mode.value === "add" : cur.includes(c)));
+            } else if (w === "keywords") {
+              const cur = splitList(row.keywords), k = norm(word.value.trim());
+              const kept = cur.filter((x) => norm(x) !== k);
+              next = (mode.value === "add" ? (cur.length === kept.length ? [...cur, word.value.trim()] : cur) : kept).join(" ; ") || null;
+            } else if (w === "note") next = clearOpt.checked ? null : val.value.trim();
+            else next = val.value.trim();
+            const before = row[w];
+            const srt = (a) => JSON.stringify([...(a || [])].sort());
+            const same = w === "lines" ? srt(next) === srt(before) : (next || null) === (before || null);
+            return { n: same ? 0 : 1, cells: [show(w, before), show(w, next)], patch: same ? {} : { fields: { [w]: next } }, docx: null };
+          }
+        };
+      }],
+      delete: ["Supprimer les lettres", () => {
+        const typed = field("Nombre de lettres à confirmer", "ex. 12", 5);
+        typed.inputMode = "numeric";
+        for (const ev of ["input", "change"]) typed.addEventListener(ev, (e) => e.stopPropagation());   // saisir le nombre ne doit pas invalider l'aperçu
+        return {
+          nodes: [el("p", "ug-note ug-attn", "Les lettres cochées sont mises à la corbeille : elles restent restaurables, une par une ou en annulant le lot depuis l'historique des lots."), lab("Pour confirmer, saisissez le nombre de lettres cochées", typed)],
+          check() { return getRows().length > MAX_DELETE ? `La suppression en lot porte sur ${MAX_DELETE} lettres au plus : réduisez la sélection.` : null; },
+          rows: () => getRows(),
+          typed,
+          label() { return "Suppression de lettres (corbeille)"; },
+          params() { return {}; },
+          plan(row) { return { n: 1, lines: [row.clinic || "Sans clinique"], patch: { delete: true }, docx: null }; }
+        };
+      }]
+    };
+    for (const [k, [t]] of Object.entries(OPS)) opSel.append(new Option(t, k));
+
+    function setOp() {
+      invalidate();
+      def = OPS[opSel.value][1]();
+      op = def;
+      params.replaceChildren(...op.nodes);
+    }
+    opSel.addEventListener("change", setOp);
+
+    // ----- Aperçu -----
+    function showPreview() {
+      invalidate();
+      if (getRows().length > MAX_LETTERS) return fail(`Un lot porte sur ${MAX_LETTERS} lettres au plus : réduisez la sélection.`);
+      const err = op.check();
+      if (err) return fail(err);
+      const rows = op.rows();
+      preview = rows.map((r) => Object.assign({ r }, op.plan(r)));
+      const changed = preview.filter((p) => p.n > 0).length;
+      const picks = [];
+      const applyBtn = button("", "btn", apply);
+      const sync = () => {
+        const n = picks.filter((c) => c.checked).length;
+        applyBtn.textContent = `Appliquer à ${plur(n, "lettre cochée", "lettres cochées")}`;
+        applyBtn.disabled = busy || !n || (op.typed && op.typed.value.trim() !== String(n));
+      };
+      const pick = (p, i) => {
+        const c = el("input"); c.type = "checkbox"; c.checked = p.n > 0; c.disabled = p.n === 0; c.dataset.i = String(i);
+        c.setAttribute("aria-label", "Modifier " + p.r.title);
+        c.addEventListener("change", sync);
+        picks.push(c);
+        return c;
+      };
+      let list;
+      if (op.table) {
+        list = el("table", "lg-table lt-bulk-table");
+        list.append(el("caption", "visually-hidden", "Aperçu des champs avant et après modification"));
+        const head = el("tr");
+        for (const t of ["", "Lettre", "Avant", "Après"]) { const th = el("th", null, t); th.scope = "col"; if (!t) th.append(el("span", "visually-hidden", "Modifier")); head.append(th); }
+        const thead = el("thead"); thead.append(head);
+        const tb = el("tbody");
+        preview.forEach((p, i) => {
+          const tr = el("tr", p.n ? "" : "is-unchanged");
+          const td0 = el("td"); td0.append(pick(p, i));
+          tr.append(td0, el("td", null, p.r.title), el("td", null, p.cells[0]), el("td", null, p.n ? p.cells[1] : "Aucun changement"));
+          tb.append(tr);
+        });
+        list.append(thead, tb);
+      } else {
+        list = el("ul", "lt-bulk-list");
+        preview.forEach((p, i) => {
+          const li = el("li", p.n ? "" : "is-unchanged");
+          const l = el("label", "lt-check", null); l.append(pick(p, i), " ", el("strong", null, p.r.title));
+          li.append(l);
+          if (!p.n) li.append(el("p", "muted", "Aucun changement dans cette lettre."));
+          (p.lines || []).forEach((x) => { if (p.n) li.append(el("p", "lt-bulk-diff", x)); });
+          (p.excerpts || []).forEach((x) => { const e = el("p", "lt-bulk-diff"); e.append("… " + x.before, el("mark", null, x.found), x.after + " …"); li.append(e); });
+          list.append(li);
+        });
+      }
+      const wrap = el("div", "lg-wrap"); wrap.append(list);
+      out.append(el("p", null, `${plur(changed, "lettre serait modifiée", "lettres seraient modifiées")} sur ${preview.length}. Décochez celles à laisser telles quelles.`), wrap, applyBtn);
+      if (op.typed) op.typed.addEventListener("input", sync);
+      sync();
+      msg.textContent = "Aperçu calculé : rien n'a été écrit.";
     }
 
+    // ----- Application par paquets -----
+    const beforeUnload = (e) => { e.preventDefault(); e.returnValue = ""; };
+    // Un paquet en échec réseau (erreur sans code SQL) est retenté deux fois ; le serveur est idempotent par base
+    async function sendPacket(batch, items) {
+      let last;
+      for (let t = 0; t < 3; t++) {
+        if (t) await wait(600 * t);
+        const { data, error } = await sb.rpc("letters_batch_apply", { p_batch: batch, p_items: items });
+        if (!error) return data;
+        last = error;
+        if (error.code) break;
+      }
+      throw last;
+    }
     async function apply() {
-      const sp = spec();
+      if (busy || !preview) return;
       const chosen = [...out.querySelectorAll("input[type=checkbox]:checked")].map((c) => preview[+c.dataset.i]);
       if (!chosen.length) return fail("Aucune lettre cochée.");
-      if (!(await OnconicDialog.confirm(`Modifier ${chosen.length} lettre${chosen.length > 1 ? "s" : ""} (texte, médicaments indexés et fichier Word) ? Pour revenir en arrière, refaites le remplacement dans l'autre sens.`, { confirmLabel: "Modifier" }))) return;
-      msg.className = "form-msg"; out.querySelectorAll("button").forEach((b) => (b.disabled = true));
-      let done = 0, occ = 0; const wordMiss = [], errors = [];
-      for (const [i, p] of chosen.entries()) {
-        msg.textContent = `Modification ${i + 1} sur ${chosen.length}…`;
-        try {
-          const drugs = p.r.drugs.map((d) => {
-            if (!matches(d, sp.substance)) return d;
-            const nd = Object.assign({}, d);
-            for (const c of sp.changes) if (norm(nd[c.field]) === norm(c.find)) nd[c.field] = c.repl;
-            return nd;
-          });
-          let docx = null;
-          const { data } = await sb.from("letters").select("docx").eq("id", p.r.id).single();
-          if (data && data.docx) {
-            const w = await patchDocx(data.docx, sp).catch(() => ({ changed: false }));
-            if (w.changed) docx = w.base64; else wordMiss.push(p.r.title);
-          } else wordMiss.push(p.r.title);
-          const { error } = await sb.rpc("letters_patch", { p_id: p.r.id, p_html: sanitize(p.html), p_drugs: drugs, p_docx: docx });
-          if (error) throw error;
-          done++; occ += p.tableCount + p.bodyCount;
-        } catch (e) { errors.push(`${p.r.title} : ${e.message || e}`); }
-      }
-      const by = (f) => sp.changes.find((c) => c.field === f);
-      if (done) await sb.rpc("letters_log_change", { p_substance: q.value.trim(), p_old_brand: by("brand") ? by("brand").find : null, p_new_brand: by("brand") ? by("brand").repl : null,
-        p_old_company: by("company") ? by("company").find : null, p_new_company: by("company") ? by("company").repl : null, p_in_body: sp.body, p_letters: done, p_occurrences: occ });
-      await refresh();
-      onSubstance(); refreshList(); showLog(); // remet l'écran à zéro ; le résultat s'affiche ensuite
-      const ok = !errors.length;
-      msg.className = "form-msg " + (ok ? "ok" : "error");
-      msg.textContent = `${done} lettre${done > 1 ? "s" : ""} modifiée${done > 1 ? "s" : ""} (${occ} remplacement${occ > 1 ? "s" : ""}).`
-        + (wordMiss.length ? ` Fichier Word non modifié pour : ${wordMiss.join(" ; ")} (à vérifier ou à réimporter).` : " Fichiers Word mis à jour.")
-        + (errors.length ? " Erreurs : " + errors.join(" ; ") : "");
+      const label = op.label().slice(0, 200), kind = opSel.value;
+      const what = kind === "delete" ? "mettre à la corbeille" : "modifier";
+      if (!(await OnconicDialog.confirm(`${what[0].toUpperCase() + what.slice(1)} ${plur(chosen.length, "lettre", "lettres")} ? Opération : ${label}. Le lot sera numéroté et pourra être annulé depuis l'historique des lots.`, { confirmLabel: kind === "delete" ? "Supprimer" : "Appliquer", danger: kind === "delete" }))) return;
+      busy = true; msg.className = "form-msg"; msg.textContent = "";
+      out.querySelectorAll("button, input").forEach((b) => (b.disabled = true));
+      opSel.disabled = previewBtn.disabled = true;
+      window.addEventListener("beforeunload", beforeUnload);
+      prog.hidden = false; report.replaceChildren();
+      const packets = Math.ceil(chosen.length / PACKET);
+      bar.max = packets; bar.value = 0;
+      progText.textContent = "Ouverture du lot…";
+      let batch = null, applied = 0, stopped = null;
+      const skipped = [], wordMiss = [];
+      const title = new Map(chosen.map((p) => [p.r.id, p.r.title]));
+      try {
+        const begin = await sb.rpc("letters_batch_begin", { p_kind: kind, p_label: label, p_params: op.params(), p_total: chosen.length });
+        if (begin.error) throw new Error(begin.error.message + " (la migration des lots est-elle appliquée ?)");
+        batch = begin.data;
+        for (let k = 0; k < packets; k++) {
+          progText.textContent = `Paquet ${k + 1} sur ${packets}`;
+          const part = chosen.slice(k * PACKET, (k + 1) * PACKET);
+          const words = new Map();
+          if (part.some((p) => p.docx)) {
+            const { data, error } = await sb.from("letters").select("id, docx").in("id", part.map((p) => p.r.id));
+            if (error) throw error;
+            data.forEach((d) => words.set(d.id, d.docx));
+          }
+          const items = [];
+          for (const p of part) {
+            const it = { id: p.r.id, base: p.r.updated_at };
+            if (p.patch.delete) it.delete = true;
+            if (p.patch.html != null) { it.html = sanitize(p.patch.html); it.drugs = p.patch.drugs; }
+            if (p.patch.fields) it.fields = p.patch.fields;
+            if (p.docx) {
+              const w = words.get(p.r.id) ? await patchDocx(words.get(p.r.id), p.docx).catch(() => ({ changed: false })) : { changed: false };
+              if (w.changed) it.docx = w.base64; else wordMiss.push(p.r.title);
+            }
+            items.push(it);
+          }
+          const res = await sendPacket(batch, items);
+          applied += res.applied;
+          skipped.push(...res.skipped);
+          bar.value = k + 1;
+        }
+      } catch (e) { stopped = e.message || String(e); }
+      if (batch != null) await sb.rpc("letters_batch_close", { p_batch: batch }).catch(() => {});   // un lot non clos reste annulable et signalé
+      window.removeEventListener("beforeunload", beforeUnload);
+      busy = false; opSel.disabled = previewBtn.disabled = false; prog.hidden = true;
+      preview = null; out.replaceChildren();
+      try { await ctx.refresh(); } catch { /* la liste se relira au prochain filtre */ }
+      if (ctx.onBatch) ctx.onBatch();
+      showReport({ batch, applied, skipped, wordMiss, stopped, title, total: chosen.length, kind });
     }
 
-    async function showLog() {
-      const { data } = await sb.from("letters_changes").select("changed_at, substance, old_brand, new_brand, old_company, new_company, in_body, letters, occurrences").order("changed_at", { ascending: false }).limit(5);
-      if (!data || !data.length) { log.replaceChildren(); return; }
-      const ul = el("ul", "lt-bulk-list");
-      for (const c of data) {
-        const parts = [c.old_brand ? `nom commercial « ${c.old_brand} » → « ${c.new_brand} »` : "", c.old_company ? `firme « ${c.old_company} » → « ${c.new_company} »` : ""].filter(Boolean).join(" ; ");
-        ul.append(el("li", "muted", `${fmt(c.changed_at)} · ${c.substance} · ${parts} · ${c.letters} lettre${c.letters > 1 ? "s" : ""}${c.in_body ? " (texte inclus)" : ""}`));
+    function showReport(r) {
+      const items = [];
+      const head = el("p", r.stopped ? "form-msg error" : "form-msg ok", r.batch != null
+        ? `Lot n° ${r.batch} : ${plur(r.applied, "lettre modifiée", "lettres modifiées")}, ${plur(r.skipped.length, "ignorée", "ignorées")}.`
+        : "Aucune modification : le lot n'a pas pu être ouvert.");
+      items.push(head);
+      if (r.stopped) items.push(el("p", "form-msg error", `Application interrompue : ${r.stopped}. Ce qui a été fait reste enregistré dans le lot${r.batch != null ? " n° " + r.batch : ""}, annulable depuis l'historique des lots.`));
+      if (r.skipped.length) {
+        const ul = el("ul", "lt-issues");
+        r.skipped.forEach((s) => ul.append(el("li", null, `${r.title.get(s.id) || "Lettre " + s.id} : ${REASONS[s.reason] || s.reason}`)));
+        items.push(el("h3", "lt-bulk-h", "Lettres ignorées"), ul);
       }
-      log.replaceChildren(el("h3", "lt-bulk-h", "Derniers changements"), ul);
+      if (r.wordMiss.length) {
+        const ul = el("ul", "lt-issues");
+        r.wordMiss.forEach((t) => ul.append(el("li", null, t)));
+        items.push(el("h3", "lt-bulk-h", "Word non modifié"), el("p", "muted", "Le texte a changé mais pas le fichier Word : il sera signalé périmé (à vérifier ou à réimporter)."), ul);
+      }
+      if (r.batch != null && r.applied > 0 && ctx.undoBatch) items.push(button("Annuler ce lot", "btn btn-outline lt-danger lg-undo", async () => { await ctx.undoBatch(r.batch); }));
+      report.replaceChildren(...items);
     }
-    refreshList(); showLog();
-    // reset : après un changement de l'ensemble de lettres visé (sélection)
-    return { refreshList, reset: () => { onSubstance(); refreshList(); } };
+
+    setOp();
+    return { reset: () => { if (!busy) { report.replaceChildren(); setOp(); } } };
   }
 
-  root.LettersBulk = { init, patchHtml, patchDocx, replaceInNodes, norm };
+  root.LettersBulk = { init, patchHtml, patchDocx, replaceInNodes, findHits, norm };
 })(window);

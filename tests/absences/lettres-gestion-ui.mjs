@@ -78,6 +78,10 @@ const sb = {
     if (name === 'letters_ids') return { data: rows.filter((r) => match(r, f)).map((r) => r.id), error: null };
     if (name === 'letters_integrity') return { data: { no_drugs: { n: 1, items: [{ id: 7, title: 'Lettre sans tableau', clinic: 'Urologie', file: 'x.docx' }] }, no_clinic: { n: 0, items: [] }, no_line: { n: 0, items: [] },
       coverage_autre: { n: 0, items: [] }, dup_file: { n: 0, items: [] }, dup_title: { n: 0, items: [] }, dup_position: { n: 0, items: [] } }, error: null };
+    if (name === 'letters_batch_begin') return { data: 7, error: null };
+    if (name === 'letters_batch_apply') return { data: { applied: a.p_items.length, skipped: [] }, error: null };
+    if (name === 'letters_batch_close') return { data: null, error: null };
+    if (name === 'letters_batch_list') return { data: [], error: null };
     return { data: null, error: null };
   },
 };
@@ -181,7 +185,7 @@ try {
   assert.equal(await g.evaluate(() => document.activeElement.closest('tr') === document.querySelectorAll('#lg-body tr')[1]), true);
   ok('Gestion : panneau latéral avec les actions de la lettre, navigation clavier entre les lignes');
 
-  // Lot sur la sélection : aperçu
+  // Lot sur la sélection : aperçu, puis application par paquets (letters_batch_begin, letters_batch_apply, letters_batch_close)
   await g.locator('#lg-reset').click().catch(() => {});
   await g.locator('#lg-f-coverage label', { hasText: 'Art. 71b' }).locator('input').check();
   await g.waitForFunction(() => /^20 lettres/.test(document.getElementById('lg-count').textContent));
@@ -199,16 +203,17 @@ try {
   await g.locator('.lt-bulk-list li').first().waitFor();
   assert.equal(await g.locator('.lt-bulk-list li').count(), nKey);
   assert.match(await g.locator('.lt-bulk-diff').first().innerText(), /Keytruda.*→.*Keytruda \(nouveau\)/);
-  assert.equal(await g.evaluate(() => window.__calls.filter((c) => c.name === 'letters_patch').length), 0, 'aucune écriture avant « Appliquer »');
-  // Application : une écriture par lettre modifiée (le Word simulé est absent, signalé)
-  await g.getByRole('button', { name: 'Appliquer aux lettres cochées' }).click();
-  await confirmDialog(g, 'Modifier');
-  await g.waitForFunction(() => /modifiée/.test(document.querySelector('#lt-subst-body .form-msg').textContent));
-  const patches = await calls(g, 'letters_patch');
-  assert.equal(patches.length, nKey);
-  assert.ok(patches.every((c) => /Keytruda \(nouveau\)/.test(JSON.stringify(c.args.p_drugs))));
-  assert.equal((await calls(g, 'letters_log_change')).length, 1);
-  ok(`Gestion : lot sur la sélection de 20 lettres, ${nKey} concernées, aperçu avant/après, ${nKey} lettres patchées`);
+  assert.equal(await g.evaluate(() => window.__calls.filter((c) => /^letters_batch_/.test(c.name) || c.name === 'letters_patch').length), 0, 'aucune écriture avant « Appliquer »');
+  await g.getByRole('button', { name: /^Appliquer à/ }).click();
+  await confirmDialog(g, 'Appliquer');
+  await g.waitForFunction(() => /Lot n° 7/.test(document.querySelector('.lt-bulk-report').textContent));
+  assert.equal((await calls(g, 'letters_batch_begin')).length, 1);
+  const applies = await calls(g, 'letters_batch_apply');
+  assert.equal(applies.reduce((n, c) => n + c.args.p_items.length, 0), nKey);
+  assert.ok(applies.every((c) => c.args.p_items.every((i) => /Keytruda \(nouveau\)/.test(JSON.stringify(i.drugs)) && typeof i.base === 'string')));
+  assert.equal((await calls(g, 'letters_batch_close')).length, 1);
+  assert.equal((await calls(g, 'letters_patch')).length + (await calls(g, 'letters_log_change')).length, 0, 'plus de letters_patch ni de journal par lettre');
+  ok(`Gestion : lot sur la sélection de 20 lettres, ${nKey} concernées, aperçu avant/après, application par paquets (lot n° 7, ${nKey} lettres)`);
 
   // Le lot ne survit pas à un changement de sélection : « Tout désélectionner » puis changement de filtre referment le panneau
   assert.equal(await g.locator('#lg-bulk').isVisible(), true);
