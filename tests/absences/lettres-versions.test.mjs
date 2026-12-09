@@ -104,6 +104,11 @@ test('lettres : versions, historique, corbeille, restauration, droits', async (t
       assert.ok(!(await rows('select * from letters_trash()')).some((r) => Number(r.letter_id) === idA));
       assert.equal(Number(await one('select row_count from letters_meta')), Number(await one('select count(*) from letters')));
       await assert.rejects(db.query('select letters_restore(999999)'), /version introuvable/);
+      // Garde anti-doublon : lettre supprimée dont le nom de fichier est repris par une autre lettre
+      await db.query('select letters_delete($1)', [idA]);
+      await db.query('select letters_upsert($1::jsonb)', [row({ file: 'a.docx', title: 'Reprise de A' })]);
+      const old = (await rows('select * from letters_trash()')).find((r) => Number(r.letter_id) === idA);
+      await assert.rejects(db.query('select letters_restore($1)', [old.version_id]), /même nom de fichier/);
     });
 
     await t.test('letters_replace : suppressions puis nouvelles lettres', async () => {

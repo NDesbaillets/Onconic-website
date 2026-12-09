@@ -43,7 +43,7 @@ grant select on public.letter_versions to authenticated;
 
 -- Déclencheur : un cliché après chaque insertion, modification réelle ou suppression
 create or replace function public.letters_snapshot()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   r public.letters;
   v_n int;
@@ -82,7 +82,7 @@ end $$;
 
 -- Fonctions existantes : corps identiques, plus le motif de la version
 create or replace function public.letters_replace(p_rows jsonb, p_source text)
-returns int language plpgsql security definer set search_path = public as $$
+returns int language plpgsql security definer set search_path = public, pg_temp as $$
 declare n int;
 begin
   if not public.is_app_admin('lettres') then
@@ -106,7 +106,7 @@ revoke execute on function public.letters_replace(jsonb, text) from public, anon
 grant execute on function public.letters_replace(jsonb, text) to authenticated;
 
 create or replace function public.letters_upsert(p_row jsonb)
-returns bigint language plpgsql security definer set search_path = public as $$
+returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_id bigint;
 begin
   if not public.is_app_admin('lettres') then
@@ -143,7 +143,7 @@ revoke execute on function public.letters_upsert(jsonb) from public, anon;
 grant execute on function public.letters_upsert(jsonb) to authenticated;
 
 create or replace function public.letters_delete(p_id bigint)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if not public.is_app_admin('lettres') then
     raise exception 'admin only' using errcode = '42501';
@@ -157,7 +157,7 @@ revoke execute on function public.letters_delete(bigint) from public, anon;
 grant execute on function public.letters_delete(bigint) to authenticated;
 
 create or replace function public.letters_patch(p_id bigint, p_html text, p_drugs jsonb, p_docx text default null)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if not public.is_app_admin('lettres') then
     raise exception 'admin only' using errcode = '42501';
@@ -174,7 +174,7 @@ grant execute on function public.letters_patch(bigint, text, jsonb, text) to aut
 -- Historique d'une lettre (admins)
 create or replace function public.letters_history(p_letter bigint)
 returns table (version_id bigint, n int, action text, created_at timestamptz, author text, reason text, title text)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if not public.is_app_admin('lettres') then
     raise exception 'admin only' using errcode = '42501';
@@ -190,7 +190,7 @@ grant execute on function public.letters_history(bigint) to authenticated;
 -- Lettres supprimées : dernière version de chaque lettre qui n'existe plus
 create or replace function public.letters_trash()
 returns table (version_id bigint, letter_id bigint, title text, clinic text, created_at timestamptz, author text)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if not public.is_app_admin('lettres') then
     raise exception 'admin only' using errcode = '42501';
@@ -200,7 +200,7 @@ begin
     from (select distinct on (v.letter_id) v.* from public.letter_versions v
           where not exists (select 1 from public.letters l where l.id = v.letter_id)
           order by v.letter_id, v.n desc) d
-    order by d.created_at desc;
+    order by d.created_at desc limit 200;
 end;
 $$;
 revoke execute on function public.letters_trash() from public, anon;
@@ -208,7 +208,7 @@ grant execute on function public.letters_trash() to authenticated;
 
 -- Restauration d'une version (lettre existante : mise à jour ; supprimée : recréée avec le même id)
 create or replace function public.letters_restore(p_version_id bigint)
-returns bigint language plpgsql security definer set search_path = public as $$
+returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v public.letter_versions;
   v_docx text;
@@ -227,6 +227,9 @@ begin
       html = v.html, docx = v_docx
     where id = v.letter_id;
   else
+    if exists (select 1 from public.letters where file = v.file) then
+      raise exception 'une lettre de même nom de fichier existe déjà : restaurez plutôt une version de celle-ci';
+    end if;
     insert into public.letters (id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx)
     overriding system value
     values (v.letter_id, v.position, v.file, v.title, v.clinic, v.diagnosis, v.markers, v.lines, v.trial, v.keywords, v.note,
