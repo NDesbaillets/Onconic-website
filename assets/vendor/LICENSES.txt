@@ -1,0 +1,8 @@
+letter-editor.js : compilation de composants sous licence MIT (voir tools/letter-editor/package-lock.json pour les versions exactes).
+Composants embarqués : Tiptap 3.35.2 (@tiptap/core et extensions), ProseMirror (prosemirror-model 1.25.13, -state 1.4.4, -view 1.44.2,
+-transform 1.12.8, -tables 1.8.5, -commands 1.7.2, -history 1.5.3, -keymap 1.2.3, -schema-list 1.6.1), rope-sequence 1.3.4,
+orderedmap 2.1.1, w3c-keyname 2.2.8.
+Licence MIT : l'autorisation d'utiliser, copier, modifier et distribuer est accordée à toute personne obtenant une copie de ces logiciels,
+sous réserve de conserver la mention de droits d'auteur et la présente autorisation. Les logiciels sont fournis « en l'état », sans garantie.
+Copyright : Tiptap GmbH (Tiptap) ; Marijn Haverbeke et contributeurs (ProseMirror et dépendances).
+Le texte intégral de chaque licence se trouve dans le paquet npm correspondant (tools/letter-editor/node_modules après npm ci).

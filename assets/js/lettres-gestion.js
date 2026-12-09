@@ -18,7 +18,8 @@
   const ROUTES = [["IV", "IV"], ["SC", "SC"], ["PO", "Oral"]];
   const INTEGRITY = [["no_drugs", "Sans médicament reconnu"], ["no_clinic", "Sans clinique"], ["no_line", "Sans ligne thérapeutique"],
     ["coverage_autre", "Base de prise en charge « autre »"], ["dup_file", "Noms de fichier en double"],
-    ["dup_title", "Titres identiques dans une même clinique"], ["dup_position", "Positions en double"]];
+    ["dup_title", "Titres identiques dans une même clinique"], ["dup_position", "Positions en double"],
+    ["word_stale", "Word d'origine périmé (texte modifié depuis)"]];
   // Filtre -> paramètre d'adresse ; les listes sont séparées par des virgules
   const PARAMS = { q: "q", clinics: "clinic", coverage: "cov", lines: "line", routes: "route", substance: "sub", co_substance: "co",
     brand: "brand", company: "company", diagnosis: "dx", marker: "mk",
@@ -30,7 +31,7 @@
 
   // my : null = toutes les cliniques ; liste = cliniques gérées
   const state = { f: empty(), sort: "title", page: 0, sel: new Set(), my: [], total: 0, rows: [], open: null, known: new Set(), seq: 0, lastClinic: "", facets: null };
-  let sv = null, bulkApi = null, bulkRows = [], actions = null, selSig = "";
+  let sv = null, bulkApi = null, bulkRows = [], actions = null, selSig = "", textEditor = null;
 
   const canClinic = (c) => state.my === null || (!!c && state.my.some((m) => norm(m) === norm(c)));
   const canManage = (r) => canClinic(r.clinic);
@@ -229,7 +230,11 @@
 
   // ----- Lettre ouverte (panneau de droite sur ordinateur, sous le tableau sinon) -----
   async function openLetter(id, keepScroll) {
-    const { data, error } = await sb.from("letters").select("id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html").eq("id", id).single();
+    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current";
+    const q = (c) => sb.from("letters").select(c).eq("id", id).single();
+    let { data, error } = await q(cols);
+    // Avant la migration docx_current : colonne absente (42703), on relit sans elle et le Word est tenu pour à jour
+    if (error && error.code === "42703") { ({ data, error } = await q(cols.replace(", docx_current", ""))); if (data) data.docx_current = true; }
     if (error || !data) return closeLetter(true);
     state.open = id;
     if (sv && sv.desktop()) {
@@ -559,11 +564,13 @@
       sb, canManage, canClinic, refresh,
       clinics: () => [...state.known],
       lastClinic: () => defaultClinic() || "",
+      editText: (r) => textEditor && textEditor.open(r.id),
       afterSave: (payload) => {
         state.lastClinic = payload.clinic;
         setMsg("lt-drop-msg", `« ${payload.title} » enregistrée.`, "ok");
       }
     });
+    if (window.LettersEditor) textEditor = window.LettersEditor.create({ sb, refresh, onClose: () => { const b = document.querySelector("#lg-body .lg-open[aria-current]") || document.querySelector("#lg-body .lg-open"); if (b) b.focus(); } });
     if (window.SplitView) sv = window.SplitView.create({ split: $("sv-split"), panel: $("sv-detail"), host: $("sv-body"), empty: $("sv-empty-tpl").content.firstElementChild.cloneNode(true), onClose: () => closeLetter() });
     readUrl();
     wire();
