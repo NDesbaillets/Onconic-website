@@ -123,3 +123,27 @@
 .ld-table td { border: 1px solid var(--navy-200); padding: 4px 8px; vertical-align: top; }
 .ld-table td p { margin: 0 0 4px; }
 @media (max-width: 760px) { .lt-cmp { grid-template-columns: 1fr; } }
+
+/* Statuts et révision (étape 5b) : l'icône et le texte portent l'information, la couleur n'est qu'un renfort */
+.lg-st, .lg-rv { display: inline-block; white-space: nowrap; margin: 0 4px 4px 0; border: 1px solid var(--navy-200); }
+.lg-st-active { background: var(--white); color: var(--navy-800); }
+.lg-st-draft { background: var(--amber-50); color: var(--amber-700); font-weight: 500; border-style: dashed; }
+.lg-st-archived { background: var(--mist); color: var(--navy-800); border-style: dotted; }
+.lg-rv-overdue { background: var(--amber-500); color: var(--navy-800); font-weight: 600; border-color: var(--amber-700); }
+.lg-rv-soon { background: var(--amber-50); color: var(--amber-700); font-weight: 500; border-color: var(--amber-500); }
+.lg-rv-ok, .lg-rv-none { background: var(--white); color: var(--navy-800); }
+.lg-c-status, .lg-c-review { white-space: nowrap; }
+.lg-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 0 0 var(--space-3); padding: 4px var(--space-3); background: var(--amber-50); border-left: 4px solid var(--amber-500); color: var(--navy-800); min-height: 44px; }
+.lg-alert[hidden] { display: none; }
+.lg-alert-link { font: inherit; font-weight: 500; color: var(--navy-800); background: none; border: 0; padding: 0 2px; min-height: 44px; text-decoration: underline; cursor: pointer; }
+.lg-alert-link:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
+.lt-status { margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--navy-100); background: var(--white); display: grid; gap: var(--space-2); }
+.lt-status h3 { margin: 0; }
+.lt-status p { margin: 0; }
+.lt-status-h { font-weight: 500; color: var(--navy-800); }
+.lt-status-row { align-items: center; }
+.lt-status .btn, .lt-status select, .lt-status input:not([type="checkbox"]) { min-height: 44px; font: inherit; }
+.lt-status select, .lt-status input:not([type="checkbox"]) { padding: 6px 10px; border: 1px solid var(--navy-200); border-radius: 0; background: var(--white); min-width: 0; max-width: 100%; }
+.lt-status label { display: grid; gap: 4px; font-weight: 500; }
+.lg-check input[type="radio"] { width: 20px; height: 20px; flex: none; }
+@media (max-width: 640px) { .lt-status-row .btn { flex: 1 1 100%; } }
