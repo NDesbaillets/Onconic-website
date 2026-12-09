@@ -93,6 +93,17 @@ test('lettres_sync : mise à jour par nom de fichier', async (t) => {
       assert.equal(Number(await one('select count(*) from letters')), 4);
     });
 
+    await t.test('tableau invalide, nom en NFD, médicaments conservés', async () => {
+      await assert.rejects(db.query("select letters_sync('{\"a\":1}'::jsonb, 'x', false)"), /tableau de lettres attendu/);
+      const nfc = 'é.docx', nfd = 'e\u0301.docx';
+      await sync([row({ file: nfc, title: 'Accent', drugs: [{ substance: 'x' }] })]);
+      const n0 = Number(await one('select count(*) from letters'));
+      const r = await sync([row({ file: nfd, title: 'Accent', drugs: [] })], true);
+      assert.equal(r.inserted, 0);
+      assert.equal(Number(await one('select count(*) from letters')), n0);
+      assert.equal(Number(await one("select jsonb_array_length(drugs) from letters where file = $1", [nfc])), 1);
+    });
+
     await t.test('droits : médecin et anonyme refusés', async () => {
       await as(3);
       await assert.rejects(sync([row({ file: 'z.docx' })]), (e) => e.code === '42501' || /admin only/.test(e.message));

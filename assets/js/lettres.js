@@ -547,7 +547,7 @@
         return;
       }
       out.className = "form-msg ok";
-      out.textContent = `${plur(data.inserted, "ajoutée", "ajoutées")}, ${plur(data.updated, "mise à jour", "mises à jour")}, ${plur(data.unchanged, "inchangée", "inchangées")}. ${plur(data.absent, "lettre en ligne ne figure", "lettres en ligne ne figurent")} pas dans cet import (conservée${data.absent > 1 ? "s" : ""}).`;
+      out.textContent = `${plur(data.inserted, "ajoutée", "ajoutées")}, ${plur(data.updated, "mise à jour", "mises à jour")}, ${plur(data.unchanged, "inchangée", "inchangées")}.` + (data.absent ? ` ${plur(data.absent, "lettre en ligne ne figure", "lettres en ligne ne figurent")} pas dans cet import (conservée${data.absent > 1 ? "s" : ""}).` : "");
       await refresh();
     });
   }

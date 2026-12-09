@@ -1,5 +1,6 @@
 -- Lettres d'assurance : mise à jour par nom de fichier (remplace l'import complet côté interface).
 -- Conserve les identifiants et l'historique, ne supprime jamais rien. letters_replace reste en base, inchangée.
+-- Noms de fichier comparés en NFC ; en mode sans index, une liste de médicaments vide dans l'import n'efface pas l'existante.
 -- Transactionnelle et réexécutable.
 begin;
 
@@ -15,13 +16,16 @@ begin
   if not public.is_app_admin('lettres') then
     raise exception 'admin only' using errcode = '42501';
   end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' then
+    raise exception 'import invalide : tableau de lettres attendu';
+  end if;
   perform set_config('onconic.letter_reason', 'import par nom de fichier', true);
 
   select count(*) into v_src from jsonb_to_recordset(p_rows) as r(file text);
   if exists (select 1 from jsonb_to_recordset(p_rows) as r(file text) where nullif(btrim(r.file), '') is null) then
     raise exception 'nom de fichier vide dans l''import';
   end if;
-  select r.file into v_dup from jsonb_to_recordset(p_rows) as r(file text) group by r.file having count(*) > 1 limit 1;
+  select min(r.file) into v_dup from jsonb_to_recordset(p_rows) as r(file text) group by normalize(r.file, nfc) having count(*) > 1 limit 1;
   if v_dup is not null then
     raise exception 'nom de fichier en double dans l''import : %', v_dup;
   end if;
@@ -41,10 +45,10 @@ begin
       case when p_keep_meta then x.trial else s.trial end as trial,
       case when p_keep_meta then x.keywords else s.keywords end as keywords,
       case when p_keep_meta then x.note else s.note end as note,
-      coalesce(s.drugs, '[]') as drugs, s.html as html, coalesce(s.docx, x.docx) as docx
+      case when p_keep_meta and jsonb_array_length(coalesce(s.drugs, '[]')) = 0 then x.drugs else coalesce(s.drugs, '[]') end as drugs, s.html as html, coalesce(s.docx, x.docx) as docx
     from public.letters x
     join jsonb_to_recordset(p_rows) as s(position int, file text, title text, clinic text, diagnosis text, markers text,
-      lines text[], trial text, keywords text, note text, drugs jsonb, html text, docx text) on s.file = x.file
+      lines text[], trial text, keywords text, note text, drugs jsonb, html text, docx text) on normalize(s.file, nfc) = normalize(x.file, nfc)
   ) n
   where l.id = n.id
     and (l.position, l.title, l.clinic, l.diagnosis, l.markers, l.lines, l.trial, l.keywords, l.note, l.drugs, l.html, l.docx)
@@ -59,11 +63,11 @@ begin
     coalesce(s.drugs, '[]'), s.html, s.docx
   from jsonb_to_recordset(p_rows) as s(position int, file text, title text, clinic text, diagnosis text, markers text,
     lines text[], trial text, keywords text, note text, drugs jsonb, html text, docx text)
-  where not exists (select 1 from public.letters x where x.file = s.file);
+  where not exists (select 1 from public.letters x where normalize(x.file, nfc) = normalize(s.file, nfc));
   get diagnostics v_ins = row_count;
 
   select count(*) into v_abs from public.letters x
-  where not exists (select 1 from jsonb_to_recordset(p_rows) as r(file text) where r.file = x.file);
+  where not exists (select 1 from jsonb_to_recordset(p_rows) as r(file text) where normalize(r.file, nfc) = normalize(x.file, nfc));
 
   update public.letters_meta set source_file = p_source, imported_at = now(), row_count = (select count(*) from public.letters) where id = 1;
   if not found then
