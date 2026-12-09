@@ -353,8 +353,8 @@
         const save = async (withText, trigger) => {
           if (withText && lostTable && !(await OnconicDialog.confirm("Le tableau des médicaments n'est plus reconnu : la liste des médicaments indexés de la lettre sera vidée. Enregistrer quand même ?", { confirmLabel: "Enregistrer", danger: true, title: "Tableau des médicaments" }))) return;
           trigger.disabled = true; p.say("Enregistrement…");
-          // Word seul : le texte reste ; s'il n'y a aucun écart de texte, le texte actuel est renvoyé pour que le Word reste « à jour »
-          const args = withText ? { p_html: parsed.html, p_drugs: parsed.drugs } : { p_html: res.changed ? null : fresh.html, p_drugs: null };
+          // Word seul : le texte reste ; s'il n'y a aucun écart de mots, le texte actuel est renvoyé pour que le Word reste « à jour »
+          const args = withText ? { p_html: parsed.html, p_drugs: parsed.drugs } : { p_html: res.tooLong || res.added || res.removed ? null : fresh.html, p_drugs: null };
           const { error } = await sb.rpc("letters_save_word", Object.assign({ p_id: r.id, p_docx: parsed.docx, p_base: fresh.updated_at, p_reason: reason }, args));
           if (!error) { if (ctx.say) ctx.say(`Word déposé sur « ${r.title} »${withText ? " avec son texte" : " (texte inchangé : la lettre est signalée « Word périmé »)"}.`, "ok"); return ctx.refresh(); }
           trigger.disabled = false;
