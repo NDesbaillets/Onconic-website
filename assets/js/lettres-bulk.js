@@ -6,7 +6,7 @@
   const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const XMLNS = "http://www.w3.org/XML/1998/namespace";
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-  const isDrugTable = (t) => /code d.indication/.test(norm(t.textContent));
+  const isDrugTable = (t) => root.LetterParse.isDrugTable(t); // détection partagée (letter-parse.js, chargé avant)
 
   // ----- Remplacement dans une suite de nœuds de texte (un paragraphe) -----
   // Gère un texte coupé en plusieurs morceaux (changement de mise en forme au milieu du nom) ; garde la mise en forme du premier morceau.
@@ -265,7 +265,8 @@
       log.replaceChildren(el("h3", "lt-bulk-h", "Derniers changements"), ul);
     }
     refreshList(); showLog();
-    return { refreshList };
+    // reset : après un changement de l'ensemble de lettres visé (sélection)
+    return { refreshList, reset: () => { onSubstance(); refreshList(); } };
   }
 
   root.LettersBulk = { init, patchHtml, patchDocx, replaceInNodes, norm };

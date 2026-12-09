@@ -56,10 +56,26 @@
     return "IV";
   }
 
+  // Article 71 OAMal (« a » à « d ») cité dans le texte du code d'indication, sinon null
+  function art71(code) {
+    const m = /71\s*([a-d])/i.exec(String(code || ""));
+    return m ? m[1].toLowerCase() : null;
+  }
+
+  // Détection du tableau des médicaments, sur des textes (testable sans DOM) : en-tête « code d'indication » ou
+  // « médicament demandé », ou première cellule d'en-tête contenant « substance »
+  function isDrugHeader(headText, firstCell, tableText) {
+    return /code d.indication/.test(norm(tableText)) || /medicament demande/.test(norm(headText)) || norm(firstCell).includes("substance");
+  }
+  function isDrugTable(table) {
+    const first = table.querySelector("tr");
+    return isDrugHeader(first ? first.textContent : "", first && first.children[0] ? first.children[0].textContent : "", table.textContent);
+  }
+
   // Tableau « Médicament demandé » : substance + posologie | nom commercial + firme | code d'indication
   function drugs(html) {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    const table = [...doc.querySelectorAll("table")].find((t) => /code d.indication/i.test(norm(t.textContent)));
+    const table = [...doc.querySelectorAll("table")].find(isDrugTable);
     if (!table) return [];
     return [...table.querySelectorAll("tr")].slice(1).map((tr) => {
       const cells = [...tr.children].map((td) => [...td.querySelectorAll("p")].map((p) => p.textContent.trim()).filter(Boolean));
@@ -72,6 +88,7 @@
         company: (cells[1] || [])[1] || "",
         code,
         offLabel: /71a/i.test(code),
+        art71: art71(code),
         route: route(cells[0].slice(1).join(" "))
       };
     }).filter(Boolean);
@@ -226,5 +243,5 @@
     return { rows, errors, warnings };
   }
 
-  root.LetterParse = { build, sanitize, guess, fromDocx, nfc, LINES: LINES.map(([id, label]) => [id, label]) };
+  root.LetterParse = { build, sanitize, guess, fromDocx, nfc, drugs, isDrugTable, isDrugHeader, art71, LINES: LINES.map(([id, label]) => [id, label]) };
 })(this);

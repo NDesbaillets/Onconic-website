@@ -1,5 +1,7 @@
 # Lettres d'assurance : étape 2, administrateurs par clinique (2a) et écran de gestion (2b)
 
+**État : 2a en production (09.12.2026) ; 2b réalisée sur la branche.**
+
 Rédigé le 09.12.2026, complété le même jour (étape 2a). Suite de l'étape 1 (versionnement, import par nom de fichier, PR #149, en production). Destiné à l'agent `developpeur`. Dépôt public : aucune donnée réelle, aucun fichier Word.
 
 ## 0. Étape 2a : « Administrateur des lettres » par clinique

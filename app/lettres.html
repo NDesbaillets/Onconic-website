@@ -22,11 +22,12 @@
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
-  <script src="/assets/js/letter-parse.js?v=20261209a" defer></script>
+  <script src="/assets/js/letter-parse.js?v=20261209b" defer></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
-  <script src="/assets/js/lettres-bulk.js?v=20261204e" defer></script>
+  <script src="/assets/js/lettres-bulk.js?v=20261209b" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261209a" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres.js?v=20261209e" defer></script>
+  <script src="/assets/js/lettres.js?v=20261209f" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -48,6 +49,7 @@
         <span class="eyebrow">Outil des médecins</span>
         <h1>Lettres d'assurance</h1>
         <hr class="rule">
+        <p class="btn-row"><a class="btn" id="lt-manage" href="/app/lettres-gestion.html" hidden>Gérer les lettres</a></p>
         <p class="form-msg" id="ug-status" role="status">Chargement…</p>
 
         <div id="ug-tool" hidden>
@@ -93,6 +95,7 @@
           <div id="lt-editors"></div>
           <p class="form-msg" id="lt-drop-msg" role="status" aria-live="polite"></p>
           <div class="btn-row">
+            <a class="btn" href="/app/lettres-gestion.html">Gérer les lettres</a>
             <button class="btn btn-outline" id="lt-export" type="button">Exporter l'index (.xlsx)</button>
           </div>
           <details class="lt-bulk" id="lt-trash">

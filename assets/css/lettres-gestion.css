@@ -1,0 +1,49 @@
+/* Lettres d'assurance : page de gestion (tableau, filtres, barre d'actions). Aucun style en ligne ; cibles tactiles de 44 px. */
+.lg-filters { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); }
+.lg-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-3); }
+.lg-groups fieldset { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--navy-100); background: var(--white); min-width: 0; }
+.lg-groups legend { font-weight: 500; font-size: .9rem; color: var(--navy-800); padding: 0 6px; }
+.lg-checks { display: grid; gap: 0; max-height: 250px; overflow-y: auto; }
+.lg-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .92rem; cursor: pointer; }
+.lg-check input { width: 20px; height: 20px; flex: none; }
+.lg-check-label { overflow-wrap: anywhere; }
+.lg-n { font-size: .85rem; white-space: nowrap; }
+.lg-fields { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+
+.lg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
+.lg-bar .btn { min-height: 44px; }
+.lg-selcount { font-weight: 500; color: var(--navy-800); margin-right: var(--space-2); }
+
+.lg-wrap { overflow-x: auto; background: var(--white); border: 1px solid var(--navy-100); }
+.lg-wrap:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
+.lg-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.lg-table th, .lg-table td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--navy-100); }
+.lg-table thead th { background: var(--mist); color: var(--navy-800); font-weight: 500; white-space: nowrap; }
+.lg-table tbody tr.is-active { background: var(--amber-50); }
+.lg-table tbody tr.is-picked { box-shadow: inset 3px 0 0 var(--navy-800); }
+.lg-c-sel { width: 48px; padding: 0 !important; text-align: center !important; }
+.lg-pick { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.lg-pick input { width: 20px; height: 20px; }
+.lg-sortbtn, .lg-open { font: inherit; color: inherit; background: none; border: 0; padding: 0 4px; min-height: 44px; cursor: pointer; text-align: left; }
+.lg-sortbtn { font-weight: 500; }
+.lg-sortbtn:hover, .lg-open:hover { text-decoration: underline; }
+.lg-open { color: var(--navy-800); font-weight: 500; overflow-wrap: anywhere; }
+.lg-table th[aria-sort="ascending"] .lg-sortbtn::after { content: " ▲"; }
+.lg-table th[aria-sort="descending"] .lg-sortbtn::after { content: " ▼"; }
+.lg-c-cover .ug-badge { display: inline-block; margin: 0 4px 4px 0; }
+.lg-c-pos { white-space: nowrap; }
+.lg-pager { align-items: center; margin-top: var(--space-3); }
+.lg-pager .btn { min-height: 44px; }
+
+.lg-inline { margin-top: var(--space-4); }
+.lg-integrity { margin-top: var(--space-4); }
+.lg-integrity .lt-issues li { min-height: 32px; }
+
+/* Panneau de droite : le tableau a besoin de plus de place que la liste de cartes */
+@media (min-width: 1100px) {
+  .lg .sv-split { grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); }
+  .lg .sv-left { position: static; max-height: none; overflow: visible; padding-right: 0; }
+}
+@media (max-width: 640px) {
+  .lg-groups { grid-template-columns: 1fr; }
+}
