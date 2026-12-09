@@ -209,6 +209,45 @@ try {
   assert.equal((await calls(g, 'letters_log_change')).length, 1);
   ok(`Gestion : lot sur la sélection de 20 lettres, ${nKey} concernées, aperçu avant/après, ${nKey} lettres patchées`);
 
+  // Le lot ne survit pas à un changement de sélection : « Tout désélectionner » puis changement de filtre referment le panneau
+  assert.equal(await g.locator('#lg-bulk').isVisible(), true);
+  await g.locator('#lg-selnone').click();
+  assert.equal(await g.locator('#lg-bulk').isVisible(), false, 'panneau de lot fermé après « Tout désélectionner »');
+  await g.locator('#lg-selall').click();
+  await g.waitForFunction(() => /^20 lettres s/.test(document.getElementById('lg-selcount').textContent));
+  await g.locator('#lg-bulk-open').click();
+  await g.waitForFunction(() => /porte sur 20 lettres/.test(document.getElementById('lg-bulk-info').textContent));
+  await g.locator('#lg-f-coverage label', { hasText: 'Art. 71b' }).locator('input').uncheck();
+  await confirmDialog(g, 'Continuer');
+  await g.waitForFunction(() => /^120 lettres/.test(document.getElementById('lg-count').textContent));
+  assert.equal(await g.locator('#lg-bulk').isVisible(), false, 'panneau de lot fermé après changement de filtre');
+  assert.equal(await g.locator('#lg-bulk-open').isDisabled(), true);
+  ok('Gestion : le panneau de lot se referme dès que la sélection change');
+
+  // Valeur choisie dans la liste : filtre exact ; saisie libre : « contient » ; listes de diagnostics et de marqueurs
+  const lastFilters = async () => (await calls(g, 'letters_list')).at(-1).args.p_filters;
+  await g.evaluate(() => { const i = document.getElementById('lg-sub'); i.value = 'pembrolizumab'; i.dispatchEvent(new Event('input')); });
+  await g.waitForFunction(() => window.__calls.filter((c) => c.name === 'letters_list').at(-1).args.p_filters.substance_exact === 'pembrolizumab');
+  assert.equal((await lastFilters()).substance, undefined);
+  assert.match(g.url(), /sub_x=pembrolizumab/);
+  await g.fill('#lg-sub', 'pembro');
+  await g.waitForFunction(() => window.__calls.filter((c) => c.name === 'letters_list').at(-1).args.p_filters.substance === 'pembro');
+  assert.equal((await lastFilters()).substance_exact, undefined);
+  assert.ok(await g.locator('#dx-list option').count() > 0 && await g.locator('#mk-list').count() === 1, 'listes dx-list et mk-list alimentées');
+  // Un délai par champ : deux champs remplis coup sur coup gardent chacun leur valeur
+  await g.fill('#lg-dx', 'CBNPC'); await g.fill('#lg-mk', 'EGFR');
+  await g.waitForFunction(() => { const f = window.__calls.filter((c) => c.name === 'letters_list').at(-1).args.p_filters; return f.diagnosis === 'CBNPC' && f.marker === 'EGFR'; });
+  await g.locator('#lg-reset').click();
+  await g.waitForFunction(() => document.getElementById('lg-sub').value === '' && document.getElementById('lg-dx').value === '');
+  // Accord du pluriel
+  await g.fill('#lg-q', 'Lettre 007');
+  await g.waitForFunction(() => /^1 lettre correspond/.test(document.getElementById('lg-count').textContent));
+  assert.equal(await g.locator('#lg-selall').innerText(), 'Sélectionner le résultat');
+  await g.locator('#lg-reset').click();
+  await g.waitForFunction(() => /^120 lettres/.test(document.getElementById('lg-count').textContent));
+  assert.equal(await g.locator('#lg-selall').innerText(), 'Sélectionner les 120 résultats');
+  ok('Gestion : filtre exact sur valeur choisie, saisie libre « contient », un délai par champ, listes dx/mk, pluriel');
+
   // Rapport d'intégrité
   await g.locator('#lg-integrity').click();
   await g.locator('#lg-integrity-out summary', { hasText: 'Sans médicament reconnu : 1' }).waitFor();
@@ -270,6 +309,7 @@ try {
   const none = await open({ width: 1440, height: 900 }, '/app/lettres.html', { n: 5, admin: false, my: [] });
   await none.locator('#ug-results .lt-card').first().waitFor();
   assert.equal(await none.locator('#lt-manage').isVisible(), false);
+  assert.equal(await l.locator('a[href="/app/lettres-gestion.html"]').count(), 1, 'un seul lien « Gérer les lettres »');
   const cl = await open({ width: 1440, height: 900 }, '/app/lettres.html', { n: 5, admin: true, my: ['Thoracique'] });
   await cl.locator('#ug-results .lt-card').first().waitFor();
   assert.equal(await cl.locator('#lt-manage').isVisible(), true, 'lien aussi pour un administrateur par clinique');

@@ -266,6 +266,47 @@ test('lettres : page de gestion (2b)', async (t) => {
       assert.deepEqual(ids.map(Number).sort(), (await list(flt)).map((r) => Number(r.id)).sort());
     });
 
+    await t.test('filtres exacts : décompte de la facette = résultats du filtre exact (trastuzumab vs trastuzumab deruxtecan)', async () => {
+      await db.exec('reset role');
+      await db.exec('begin');   // lettres ajoutées puis annulées : le reste du jeu reste à 10 lettres
+      try {
+        for (const [f, p, drugs] of [['x1', 21, [drug('trastuzumab deruxtecan', 'Enhertu', 'Daiichi', '1.01')]], ['x2', 22, [drug('Trastuzumab', 'Herceptin SC', 'Roche', '2.01')]]])
+          await db.query("insert into letters (position,file,title,clinic,lines,drugs,html,docx) values ($1,$2,$2,'Senologie','{1L}',$3,'<p/>','W')", [p, `${f}.docx`, JSON.stringify(drugs)]);
+        await as(3);
+        const fac = async (f) => one('select letters_facets($1::jsonb)', [JSON.stringify(f)]);
+        const n = async (f) => (await list(f, 'position', 200)).length;
+        assert.equal(await n({ substance: 'trastuzumab' }), 4);                           // « contient » : d, j, x1, x2
+        for (const [k, key, val, expected] of [['substances', 'substance_exact', 'Trastuzumab', 3], ['substances', 'substance_exact', 'trastuzumab deruxtecan', 1],
+          ['brands', 'brand_exact', 'Herceptin', 2], ['companies', 'company_exact', 'Roche', 3]]) {
+          const hit = (await fac({}))[k].find((x) => x.v.toLowerCase() === val.toLowerCase());
+          assert.equal(hit.n, expected, `${k} : ${val}`);
+          assert.equal(await n({ [key]: val }), hit.n, `filtre ${key}`);
+          assert.equal(await n({ [key]: val.toUpperCase() }), hit.n, 'casse ignorée');
+          const withExact = await fac({ [key]: val });
+          assert.equal(withExact[k].find((x) => x.v.toLowerCase() === val.toLowerCase()).n, hit.n, 'facette calculée sans son propre filtre exact');
+        }
+        assert.equal(await n({ substance_exact: 'trastuzumab deruxtecan', brand_exact: 'Herceptin' }), 0);
+      } finally { await db.exec('rollback'); }
+      assert.equal(await count('select count(*) from letters'), 10);
+    });
+
+    await t.test('tri -updated_at : ordre réel', async () => {
+      await db.exec('reset role');
+      await db.exec('begin');
+      try {
+        await db.exec('alter table letters disable trigger letters_touch');
+        await db.exec("update letters set updated_at = '2026-03-01T00:00:00Z'::timestamptz + (position * 7 % 10) * interval '1 day'");
+        await as(3);
+        const ids = (sort) => list({}, sort, 200).then((r) => r.map((x) => Number(x.id)));
+        const want = async (dir) => (await rows(`select id from letters order by updated_at ${dir}, position, id`)).map((x) => Number(x.id));
+        assert.deepEqual(await ids('-updated_at'), await want('desc'));
+        assert.deepEqual(await ids('updated_at'), await want('asc'));
+        const d = await list({}, '-updated_at', 200);
+        assert.ok(d.every((x, i) => i === 0 || d[i - 1].updated_at >= x.updated_at));
+        assert.ok(d[0].updated_at > d.at(-1).updated_at);
+      } finally { await db.exec('rollback'); }
+    });
+
     await t.test('letters_integrity : global, par clinique, refusé aux autres', async () => {
       await as(1);
       let r = await one('select letters_integrity()');

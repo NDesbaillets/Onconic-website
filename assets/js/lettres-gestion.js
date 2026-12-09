@@ -6,7 +6,7 @@
   const cfg = window.ONCONIC_CONFIG || {};
   const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
   const A = window.LettersActions;
-  const { el, badge, norm } = A;
+  const { el, badge, norm, plur } = A;
   const $ = (id) => document.getElementById(id);
   const PAGE = 50;
   const COVER = [["ls_code", "Code LS"], ["ls_sans_lim", "LS sans limitation"], ["ls_sans_code", "LS sans code"], ["art71a", "Art. 71a OAMal"],
@@ -18,13 +18,16 @@
     ["dup_title", "Titres identiques dans une même clinique"], ["dup_position", "Positions en double"]];
   // Filtre -> paramètre d'adresse ; les listes sont séparées par des virgules
   const PARAMS = { q: "q", clinics: "clinic", coverage: "cov", lines: "line", routes: "route", substance: "sub", co_substance: "co",
-    brand: "brand", company: "company", diagnosis: "dx", marker: "mk" };
+    brand: "brand", company: "company", diagnosis: "dx", marker: "mk",
+    substance_exact: "sub_x", brand_exact: "brand_x", company_exact: "company_x" };
+  // Zone de saisie -> [filtre « contient », filtre exact] ; une valeur choisie dans la liste des décomptes applique le filtre exact
+  const SUGGEST = { "lg-sub": ["substance", "substance_exact", "substances"], "lg-brand": ["brand", "brand_exact", "brands"], "lg-company": ["company", "company_exact", "companies"] };
   const LISTS = new Set(["clinics", "coverage", "lines", "routes"]);
-  const empty = () => ({ q: "", clinics: [], coverage: [], lines: [], routes: [], substance: "", co_substance: "", brand: "", company: "", diagnosis: "", marker: "" });
+  const empty = () => ({ q: "", clinics: [], coverage: [], lines: [], routes: [], substance: "", co_substance: "", brand: "", company: "", diagnosis: "", marker: "", substance_exact: "", brand_exact: "", company_exact: "" });
 
   // my : null = toutes les cliniques ; liste = cliniques gérées
   const state = { f: empty(), sort: "title", page: 0, sel: new Set(), my: [], total: 0, rows: [], open: null, known: new Set(), seq: 0, lastClinic: "", facets: null };
-  let sv = null, bulkApi = null, bulkRows = [], actions = null;
+  let sv = null, bulkApi = null, bulkRows = [], actions = null, selSig = "";
 
   const canClinic = (c) => state.my === null || (!!c && state.my.some((m) => norm(m) === norm(c)));
   const canManage = (r) => canClinic(r.clinic);
@@ -100,7 +103,7 @@
 
   function syncControls() {
     $("lg-q").value = state.f.q;
-    for (const [k, id] of [["substance", "lg-sub"], ["co_substance", "lg-co"], ["brand", "lg-brand"], ["company", "lg-company"], ["diagnosis", "lg-dx"], ["marker", "lg-mk"]]) $(id).value = state.f[k];
+    for (const [k, id] of [["substance", "lg-sub"], ["co_substance", "lg-co"], ["brand", "lg-brand"], ["company", "lg-company"], ["diagnosis", "lg-dx"], ["marker", "lg-mk"]]) $(id).value = state.f[k + "_exact"] || state.f[k];
     if (state.facets) renderFacets(state.facets);
   }
 
@@ -184,10 +187,18 @@
   }
 
   // ----- Sélection -----
+  // Le lot ne porte que sur la sélection actuelle : dès qu'elle change, le panneau est refermé et ses lettres oubliées
+  function resetBulk() {
+    bulkRows = [];
+    if (bulkApi) bulkApi.reset();
+    $("lg-bulk").hidden = true;
+  }
   function renderSel() {
+    const sig = [...state.sel].sort((a, b) => a - b).join(",");
+    if (sig !== selSig) { selSig = sig; resetBulk(); }
     const n = state.sel.size;
     $("lg-selcount").textContent = n ? `${plur(n, "lettre sélectionnée", "lettres sélectionnées")}` : "Aucune lettre sélectionnée";
-    $("lg-selall").textContent = `Sélectionner les ${state.total} résultats`;
+    $("lg-selall").textContent = state.total === 1 ? "Sélectionner le résultat" : `Sélectionner les ${state.total} résultats`;
     $("lg-selall").disabled = !state.total;
     for (const id of ["lg-selnone", "lg-bulk-open", "lg-export"]) $(id).disabled = !n;
     const pageIds = state.rows.filter(canManage).map((r) => r.id);
@@ -276,8 +287,11 @@
     box.hidden = false; box.open = true;
     box.scrollIntoView({ block: "nearest" });
     $("lg-bulk-info").textContent = "Chargement des lettres sélectionnées…";
+    const sig = selSig;
     try {
-      bulkRows = await fetchSelection("id, title, clinic, drugs, html", (i, n) => { $("lg-bulk-info").textContent = `Chargement des lettres sélectionnées : ${i} sur ${n}…`; });
+      const rows = await fetchSelection("id, title, clinic, drugs, html", (i, n) => { $("lg-bulk-info").textContent = `Chargement des lettres sélectionnées : ${i} sur ${n}…`; });
+      if (sig !== selSig) return;   // la sélection a changé pendant la lecture
+      bulkRows = rows;
     } catch (e) { $("lg-bulk-info").textContent = "Lecture impossible : " + e.message; return; }
     $("lg-bulk-info").textContent = `Le changement porte sur ${plur(bulkRows.length, "lettre sélectionnée", "lettres sélectionnées")}.`;
     if (!window.LettersBulk) return;
@@ -335,8 +349,16 @@
 
   // ----- Démarrage -----
   function wire() {
-    let timer = null;
-    const text = (id, key) => $(id).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => change((f) => { f[key] = $(id).value; }), 300); });
+    const text = (id, key) => {
+      let timer = null;   // un délai par champ
+      $(id).addEventListener("input", (e) => {
+        const v = $(id).value, s = SUGGEST[id];
+        // Valeur choisie dans la liste (pas de frappe) et présente dans les décomptes : filtre exact ; sinon saisie libre, « contient »
+        const picked = !!s && (!e.inputType || e.inputType === "insertReplacementText") && !!state.facets && (state.facets[s[2]] || []).some((x) => x.v === v);
+        clearTimeout(timer);
+        timer = setTimeout(() => change((f) => { if (s) f[s[1]] = picked ? v : ""; f[key] = picked ? "" : v; }), 300);
+      });
+    };
     text("lg-q", "q"); text("lg-sub", "substance"); text("lg-co", "co_substance"); text("lg-brand", "brand"); text("lg-company", "company"); text("lg-dx", "diagnosis"); text("lg-mk", "marker");
     $("lg-filters").addEventListener("change", (e) => {
       const c = e.target;
@@ -401,6 +423,7 @@
     $("lg-tool").hidden = false;
     $("lg-status").hidden = true;
     syncControls();
+    A.loadSuggestions(sb);
     await load(true);
   })();
 })();

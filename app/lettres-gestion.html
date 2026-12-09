@@ -26,9 +26,9 @@
   <script src="/assets/js/letter-parse.js?v=20261209b" defer></script>
   <script src="/assets/js/dialog.js?v=20261204b" defer></script>
   <script src="/assets/js/lettres-bulk.js?v=20261209b" defer></script>
-  <script src="/assets/js/lettres-actions.js?v=20261209a" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261209b" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres-gestion.js?v=20261209a" defer></script>
+  <script src="/assets/js/lettres-gestion.js?v=20261209b" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -70,12 +70,14 @@
               <label>Substance associée<input id="lg-co" type="search" autocomplete="off" list="lg-dl-substances" placeholder="ex. carboplatine"></label>
               <label>Nom commercial<input id="lg-brand" type="search" autocomplete="off" list="lg-dl-brands" placeholder="ex. Keytruda"></label>
               <label>Firme<input id="lg-company" type="search" autocomplete="off" list="lg-dl-companies" placeholder="ex. MSD"></label>
-              <label>Diagnostic<input id="lg-dx" type="search" autocomplete="off" placeholder="ex. CBNPC"></label>
-              <label>Marqueur<input id="lg-mk" type="search" autocomplete="off" placeholder="ex. EGFR"></label>
+              <label>Diagnostic<input id="lg-dx" type="search" autocomplete="off" list="dx-list" placeholder="ex. CBNPC"></label>
+              <label>Marqueur<input id="lg-mk" type="search" autocomplete="off" list="mk-list" placeholder="ex. EGFR"></label>
             </div>
             <datalist id="lg-dl-substances"></datalist>
             <datalist id="lg-dl-brands"></datalist>
             <datalist id="lg-dl-companies"></datalist>
+            <datalist id="dx-list"></datalist>
+            <datalist id="mk-list"></datalist>
             <div class="btn-row"><button class="btn btn-outline" id="lg-reset" type="button">Réinitialiser</button></div>
           </form>
 

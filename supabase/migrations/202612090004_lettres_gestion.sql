@@ -118,7 +118,8 @@ end $$;
 -- 4. Filtres : identifiants des lettres correspondantes (security invoker : la RLS de lecture s'applique) -------------------------
 -- Filtres (jsonb) : q (tous les mots), clinics[], coverage[], lines[], routes[] (au moins un parmi les valeurs d'un même filtre),
 -- substance, co_substance (la lettre contient aussi cette substance : au moins deux médicaments), brand, company, diagnosis, marker
--- (contient, accents et casse ignorés), managed (true : seulement les lettres des cliniques gérées par l'appelant).
+-- (contient, accents et casse ignorés), substance_exact, brand_exact, company_exact (valeur entière, accents et casse ignorés : valeur
+-- choisie dans la liste des décomptes), managed (true : seulement les lettres des cliniques gérées par l'appelant).
 create or replace function public.letters_match(p_filters jsonb default '{}'::jsonb)
 returns setof bigint language plpgsql stable security invoker set search_path = public, pg_temp as $$
 declare
@@ -128,6 +129,9 @@ declare
   v_co text := public.letters_like(f ->> 'co_substance');
   v_brand text := public.letters_like(f ->> 'brand');
   v_company text := public.letters_like(f ->> 'company');
+  v_sub_x text := nullif(btrim(public.letters_fold(f ->> 'substance_exact')), '');
+  v_brand_x text := nullif(btrim(public.letters_fold(f ->> 'brand_exact')), '');
+  v_company_x text := nullif(btrim(public.letters_fold(f ->> 'company_exact')), '');
   v_dx text := public.letters_like(f ->> 'diagnosis');
   v_mk text := public.letters_like(f ->> 'marker');
   v_managed boolean := coalesce(f ->> 'managed', 'false') in ('true', 't', '1');
@@ -159,6 +163,9 @@ begin
     and (v_co is null or (jsonb_array_length(l.drugs) >= 2 and exists (select 1 from unnest(l.substances) s where s like v_co)))
     and (v_brand is null or exists (select 1 from unnest(l.brands) s where s like v_brand))
     and (v_company is null or exists (select 1 from unnest(l.companies) s where s like v_company))
+    and (v_sub_x is null or v_sub_x = any (l.substances))
+    and (v_brand_x is null or v_brand_x = any (l.brands))
+    and (v_company_x is null or v_company_x = any (l.companies))
     and (v_dx is null or public.letters_fold(l.diagnosis) like v_dx)
     and (v_mk is null or public.letters_fold(l.markers) like v_mk)
     and (not v_managed or v_all or public.letters_clinic_key(l.clinic) = any (v_mykeys));
@@ -237,9 +244,9 @@ returns jsonb language sql stable security invoker set search_path = public, pg_
           select l.id, d ->> 'route' as r from public.letters l, jsonb_array_elements(l.drugs) d
           where l.id in (select m from public.letters_match(fl.v - 'routes') m) and coalesce(d ->> 'route', '') <> ''
           group by l.id, d ->> 'route') z group by r) x), '[]'::jsonb),
-    'companies', public.letters_drug_facet(fl.v - 'company', 'company', 50),
-    'brands', public.letters_drug_facet(fl.v - 'brand', 'brand', 50),
-    'substances', public.letters_drug_facet(fl.v - 'substance', 'substance', 50)
+    'companies', public.letters_drug_facet(fl.v - 'company' - 'company_exact', 'company', 50),
+    'brands', public.letters_drug_facet(fl.v - 'brand' - 'brand_exact', 'brand', 50),
+    'substances', public.letters_drug_facet(fl.v - 'substance' - 'substance_exact', 'substance', 50)
   ) from (select case when jsonb_typeof(p_filters) = 'object' then p_filters else '{}'::jsonb end as v) fl;
 $$;
 revoke execute on function public.letters_facets(jsonb) from public, anon;

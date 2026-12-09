@@ -274,5 +274,18 @@
     return { detail, editor, restore, clinicOptions };
   }
 
-  window.LettersActions = { create, exportRows, loadScript, art71Of, art71Badges, BLOCS, norm, el, badge, plur, splitList, LINES, LINE_LABEL };
+  // Listes de suggestions des champs Diagnostic et Marqueurs (datalist dx-list et mk-list), lues par pages de 1000
+  async function loadSuggestions(sb) {
+    const dx = [], mk = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from("letters").select("diagnosis, markers").order("position").order("id").range(from, from + 999);
+      if (error) return;
+      (data || []).forEach((r) => { if (r.diagnosis) dx.push(r.diagnosis); (r.markers || "").split(";").forEach((m) => { if (m.trim()) mk.push(m.trim()); }); });
+      if (!data || data.length < 1000) break;
+    }
+    const fill = (id, values) => { const box = document.getElementById(id); if (box) box.replaceChildren(...[...new Set(values)].sort().map((v) => { const o = el("option"); o.value = v; return o; })); };
+    fill("dx-list", dx); fill("mk-list", mk);
+  }
+
+  window.LettersActions = { create, loadSuggestions, exportRows, loadScript, art71Of, art71Badges, BLOCS, norm, el, badge, plur, splitList, LINES, LINE_LABEL };
 })();
