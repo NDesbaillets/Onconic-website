@@ -1,0 +1,33 @@
+/* Lettres d'assurance, étape 6b : étoile des favoris, section « Mes lettres », signalement, rubrique Signalements de la gestion. Aucun style en ligne. */
+.lt-star { flex: none; font: inherit; font-size: 1.4rem; line-height: 1; min-width: 44px; min-height: 44px; padding: 0; cursor: pointer; border: 0; background: transparent; color: var(--navy-800); }
+.lt-star[aria-pressed="true"] { color: var(--amber-700); }
+.lt-star:hover { background: var(--mist); }
+.lt-actions .lt-star { border: 1px solid var(--navy-200); background: var(--white); min-height: 36px; min-width: 40px; }
+.lt-mine { margin: 0 0 var(--space-3); background: var(--white); border: 1px solid var(--navy-100); }
+.lt-mine > summary { cursor: pointer; padding: 10px 16px; min-height: 44px; font-weight: 500; color: var(--navy-800); }
+.lt-mine > div { padding: 0 16px 12px; }
+.lt-mine-h { font-size: 1rem; font-weight: 500; margin: var(--space-2) 0 4px; letter-spacing: 0; }
+.lt-mine-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lt-mine-item { font: inherit; min-height: 44px; padding: 4px 0; text-align: left; border: 0; background: transparent; color: var(--navy-800); text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+#lt-mine-view:not(:empty) { margin: 0 0 var(--space-3); padding: var(--space-3); background: var(--white); border: 1px solid var(--navy-100); }
+.lt-usage-msg:empty { display: none; }
+.lt-report { display: grid; gap: var(--space-2); justify-items: start; margin: 0 0 var(--space-3); }
+.lt-report .btn { min-height: 44px; }
+.lt-report-state { margin: 0; font-size: .9rem; }
+.lt-report-state:empty { display: none; }
+.lu-form { display: grid; gap: var(--space-2); }
+.lu-form label { display: grid; gap: 4px; font-weight: 500; font-size: .9rem; color: var(--navy-800); }
+.lu-form textarea { font: inherit; font-weight: 400; padding: var(--space-2); border: 1px solid var(--navy-200); background: var(--white); resize: vertical; min-height: 110px; }
+.lu-dialog .lu-warn { font-weight: 500; color: var(--navy-800); background: var(--amber-50); padding: 8px 12px; margin: 0 0 var(--space-3); }
+.lu-dialog .lu-count, .lu-dialog .form-msg { margin: 0 0 var(--space-2); font-size: .9rem; }
+/* Page de gestion : rubrique Signalements */
+.lg-reports { margin: 0 0 var(--space-3); background: var(--white); border: 1px solid var(--navy-100); }
+.lg-reports > summary { cursor: pointer; padding: 10px 16px; min-height: 44px; font-weight: 500; color: var(--navy-800); }
+.lg-reports > div { padding: 0 16px 12px; }
+.lg-reports ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.lg-report { padding: var(--space-2) 0; border-bottom: 1px solid var(--navy-100); display: grid; gap: 4px; }
+.lg-report-reason { margin: 0; max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lg-report .btn { min-height: 44px; }
+.lg-report .btn-row { gap: var(--space-2); }
+.lg-reports-switch { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.lg-reports-switch input { width: 20px; height: 20px; flex: none; }

@@ -74,6 +74,7 @@
   // ctx : { sb, canManage(r), canClinic(c), clinics() (cliniques connues), lastClinic(), refresh() (async),
   //         afterSave(payload) (après un enregistrement du formulaire), editText(r) (facultatif : ouvre l'éditeur du texte),
   //         word (vrai : boutons Régénérer le Word et Remplacer par un nouveau Word), say(texte, classe) (message qui survit au rafraîchissement),
+  //         usage (6b, consultation : { star(r), touch(r), reportBox(r) } de lettres-usage.js),
   //         status (vrai : section Statut et révision du panneau, page de gestion seulement) }
   function create(ctx) {
     const { sb } = ctx;
@@ -94,7 +95,7 @@
       } catch { btn.textContent = "Copie impossible"; }
       setTimeout(() => (btn.textContent = label), 1500);
     }
-    const copy = (r, btn) => copyHtml(r.html, btn);
+    const copy = (r, btn) => { if (ctx.usage) ctx.usage.touch(r); return copyHtml(r.html, btn); };
 
     function saveBase64(b64, name) {
       const bin = atob(b64);
@@ -112,6 +113,7 @@
       btn.disabled = false;
       if (error || !data || !data.docx) { btn.textContent = "Indisponible"; return; }
       saveBase64(data.docx, r.file);
+      if (ctx.usage) ctx.usage.touch(r);
     }
 
     // Word rempli (« Compléter », 6a) : généré dans le navigateur à partir du HTML rempli et du Word d'origine de la lettre (modèle minimal s'il est
@@ -575,6 +577,7 @@
     // Fiche d'une lettre avec ses actions (r : id, file, title, clinic, note, html, ...)
     function detail(r) {
       const b = el("div", "ug-body");
+      if (ctx.usage) ctx.usage.touch(r);   // lettre ouverte (6b, appel silencieux)
       if (r.note) b.append(el("p", "ug-note ug-attn", r.note));
       // Texte modifié depuis le dépôt du Word : le Word reste disponible, mais ne reflète plus le texte
       const stale = r.docx_current === false;
@@ -587,6 +590,8 @@
       dl.type = "button";
       if (stale) dl.title = "Word d'origine, avant les dernières modifications du texte";
       dl.addEventListener("click", () => download(r, dl));
+      const starBtn = ctx.usage && ctx.usage.star(r);
+      if (starBtn) actions.append(starBtn);
       actions.append(copyBtn);
       // Zones « [...] » à compléter dans le navigateur (6a) ; rien n'est enregistré ni envoyé
       if (window.LettersCompleter && window.LetterParse.textZones(r.html).length) {
@@ -627,7 +632,8 @@
       const letter = el("article", "lt-letter");
       // HTML déjà nettoyé à l'import ; nettoyé encore ici par sécurité
       letter.innerHTML = window.LetterParse.sanitize(r.html);
-      b.append(actions, letter);
+      const report = ctx.usage && ctx.usage.reportBox(r);
+      b.append(actions, ...(report ? [report] : []), letter);
       return b;
     }
 

@@ -245,15 +245,24 @@
         });
       }
 
-      // Lettres d'assurance : administrateurs seulement, nombre de lettres échues ou à réviser dans les 60 jours (aucun nombre pour les autres)
+      // Lettres d'assurance : administrateurs seulement, nombre de lettres échues ou à réviser dans les 60 jours et de signalements ouverts (aucun nombre pour les autres)
       if (myTools && myTools.includes("lettres")) {
         sb.rpc("letters_is_admin_any").then(({ data: adm }) => {
           if (adm !== true) return null;
-          return sb.rpc("letters_review_overview", { p_within_days: 60 });
+          return Promise.all([
+            sb.rpc("letters_review_overview", { p_within_days: 60 }),
+            // fonction absente (migration 6b non appliquée) : erreur ignorée, aucun nombre
+            Promise.resolve(sb.rpc("letters_reports_count")).catch(() => null)
+          ]);
         }).then((res) => {
-          const o = res && res.data;
+          if (!res) return;
+          const o = res[0] && res[0].data;
           const n = o && o.overdue && o.soon ? Number(o.overdue.n) + Number(o.soon.n) : 0;
-          if (n > 0) app.querySelectorAll('[data-tool="lettres"] .hex-tag').forEach((tag) => { tag.textContent = lang === "fr" ? `${n} à réviser →` : `${n} to review →`; });
+          const m = res[1] && !res[1].error ? Number(res[1].data) || 0 : 0;
+          const parts = [];
+          if (n > 0) parts.push(lang === "fr" ? `${n} à réviser` : `${n} to review`);
+          if (m > 0) parts.push(lang === "fr" ? `${m} signalement${m > 1 ? "s" : ""}` : `${m} report${m > 1 ? "s" : ""}`);
+          if (parts.length) app.querySelectorAll('[data-tool="lettres"] .hex-tag').forEach((tag) => { tag.textContent = parts.join(" · ") + " →"; });
         }).catch(() => {});
       }
 

@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/assets/css/onconic.css?v=20261204g">
   <link rel="stylesheet" href="/assets/css/dialog.css?v=20261204a">
   <link rel="stylesheet" href="/assets/css/lettres-completer.css?v=20261210a">
+  <link rel="stylesheet" href="/assets/css/lettres-usage.css?v=20261210b">
   <link rel="stylesheet" href="/assets/css/split-view.css?v=20261113a">
   <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
@@ -28,9 +29,10 @@
   <script src="/assets/js/letter-diff.js?v=20261209a" defer></script>
   <script src="/assets/js/letter-docx.js?v=20261209a" defer></script>
   <script src="/assets/js/lettres-completer.js?v=20261210a" defer></script>
-  <script src="/assets/js/lettres-actions.js?v=20261210a" defer></script>
+  <script src="/assets/js/lettres-usage.js?v=20261210b" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261210b" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
-  <script src="/assets/js/lettres.js?v=20261209j" defer></script>
+  <script src="/assets/js/lettres.js?v=20261210b" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -58,6 +60,12 @@
         <div id="ug-tool" hidden>
           <div class="sv-split" id="sv-split">
             <div class="sv-left">
+              <details class="lt-mine" id="lt-mine" hidden>
+                <summary>Mes lettres<span id="lt-mine-count"></span></summary>
+                <div id="lt-mine-body"></div>
+              </details>
+              <div id="lt-mine-view"></div>
+              <p class="muted lt-usage-msg" id="lt-usage-msg" role="status" aria-live="polite"></p>
               <label class="ug-search">
                 <span class="visually-hidden">Rechercher une lettre par médicament, nom commercial, étude ou code d'indication (ex. osimertinib, Keytruda, KEYNOTE-189)</span>
                 <input id="q" type="search" autocomplete="off" placeholder="Médicament, étude ou code">
@@ -72,6 +80,7 @@
               <div class="ug-filters">
                 <div class="ug-chips" id="ug-lines" role="group" aria-label="Ligne thérapeutique"></div>
                 <div class="ug-chips" id="ug-routes" role="group" aria-label="Voie d'administration"></div>
+                <div class="ug-chips" id="ug-fav" role="group" aria-label="Favoris" hidden></div>
               </div>
               <p class="muted" id="ug-count" role="status" aria-live="polite"></p>
               <div id="ug-results"></div>
