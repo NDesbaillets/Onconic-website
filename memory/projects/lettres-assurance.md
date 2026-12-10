@@ -82,3 +82,10 @@ Sur ordinateur (≥ 1100 px), la liste et les filtres occupent un tiers de la fe
   - Avant la migration, les lots lisent des colonnes absentes : message explicite (42703) au lieu d'une erreur brute. Pas de courriel d'alerte.
 - Tests : `lettres-statuts.test.mjs` (PGlite), `letter-review.test.mjs`, `lettres-statuts-ui.mjs` (Playwright).
 - Mise en service : appliquer la migration AVANT la fusion du site (sans elle, le bandeau et la section statut restent cachés, la page de gestion continue de fonctionner).
+
+## Utilisation par les médecins : « Compléter la lettre » (étape 6a) (10.12.2026)
+- Cahier des charges : `docs/lettres-etape6-cahier-des-charges.md` (6a seulement ; 6b favoris, récents et signalements à suivre). Aucune migration, aucun changement de droits.
+- Client : bouton « Compléter » (si la lettre contient des zones `[...]`) dans la rangée d'actions de la consultation et de la gestion ; `assets/js/lettres-completer.js` (boîte à deux colonnes : un champ par zone, zones identiques fusionnées, aperçu à la frappe avec zones vides surlignées, compteur, confirmation si des zones restent vides, copie remplie, Word rempli) et `assets/css/lettres-completer.css`. `brackets()`, `plainText()` et la nouvelle `fillBrackets()` sont dans `letter-parse.js` (partagées avec l'éditeur, comportement inchangé). Le Word rempli est généré par `LetterDocx.generate` à partir du Word d'origine (modèle minimal s'il est absent ou illisible), au nom de fichier de la lettre.
+- Confidentialité : les valeurs saisies restent en mémoire de la boîte (aucun envoi, stockage, cookie, URL ni journal ; `autocomplete="off"`), la fermeture efface tout. Seule lecture réseau : le Word d'origine de la lettre (`select docx`), sans aucune valeur saisie.
+- Zone coupée par une balise (`[a <b>b</b>]`) : non remplissable, signalée dans la boîte (`LetterParse.textZones` ne propose que les zones d'un nœud texte unique) ; sans aucune zone remplissable, le bouton n'apparaît pas.
+- Tests : `lettres-completer.test.mjs` (brackets, fillBrackets, Word rempli ; Chromium via Playwright, ignoré s'il est absent), `lettres-completer-ui.mjs` (interface et confidentialité).

@@ -41,6 +41,33 @@
     return out.innerHTML;
   }
 
+  // ----- Zones entre crochets : texte brut, détection, remplissage (étape 6a) -----
+  const ZONE = /\[[^\]\n]+\]/g;
+  function plainText(html) {
+    const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+    doc.body.querySelectorAll("p, h1, h2, h3, h4, li, tr, br").forEach((n) => n.after("\n"));
+    doc.body.querySelectorAll("td, th").forEach((n) => n.after("\t"));
+    return doc.body.textContent.replace(/\n{3,}/g, "\n\n").trim();
+  }
+  const brackets = (html) => [...new Set(plainText(html).match(ZONE) || [])];
+  // Zones contenues dans un seul nœud texte : les seules que fillBrackets peut remplir (brackets() en voit aussi qu'une balise coupe)
+  function textZones(html) {
+    const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+    const w = doc.createTreeWalker(doc.body, 4), out = new Set();
+    while (w.nextNode()) for (const z of w.currentNode.nodeValue.match(ZONE) || []) out.add(z);
+    return [...out];
+  }
+  // Remplace chaque zone « [texte] » par values["[texte]"] (non vide), dans les nœuds texte seulement : la valeur est du texte, jamais du HTML,
+  // et n'est pas re-substituée. shortcut: une zone coupée par une balise (ex. « [a <b>b</b>] ») n'est pas remplie, à reprendre si le cas se présente.
+  function fillBrackets(html, values) {
+    const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+    const w = doc.createTreeWalker(doc.body, 4), nodes = [];
+    while (w.nextNode()) nodes.push(w.currentNode);
+    const has = (z) => values && Object.prototype.hasOwnProperty.call(values, z) && String(values[z]).trim() !== "";
+    for (const n of nodes) n.nodeValue = n.nodeValue.replace(ZONE, (z) => (has(z) ? String(values[z]).trim() : z));
+    return doc.body.innerHTML;
+  }
+
   function lineCodes(value) {
     return String(value || "").split(/[;,\n]/).map(norm).filter(Boolean).map((v) => {
       const hit = LINES.find(([, , re]) => re.test(v));
@@ -243,5 +270,5 @@
     return { rows, errors, warnings };
   }
 
-  root.LetterParse = { build, sanitize, guess, fromDocx, nfc, drugs, isDrugTable, isDrugHeader, art71, LINES: LINES.map(([id, label]) => [id, label]) };
+  root.LetterParse = { build, sanitize, plainText, brackets, textZones, fillBrackets, guess, fromDocx, nfc, drugs, isDrugTable, isDrugHeader, art71, LINES: LINES.map(([id, label]) => [id, label]) };
 })(this);
