@@ -1,5 +1,5 @@
 // Lettres d'assurance : opérations en lot sur la sélection de la page de gestion (étape 4) : nom commercial ou firme d'une substance,
-// code d'indication, rechercher et remplacer dans le texte, champs de la fiche, régénération du Word (étape 5a), suppression. Parcours : paramètres, aperçu, application
+// code d'indication, rechercher et remplacer dans le texte, champs de la fiche, régénération du Word (étape 5a), statut et révision (étape 5b), suppression. Parcours : paramètres, aperçu, application
 // par paquets de 25 (letters_batch_begin, letters_batch_apply, letters_batch_close), rapport, annulation du lot. Le calcul se fait ici
 // (texte, tableau, Word) ; le serveur applique, contrôle les droits par clinique et la concurrence (base = updated_at lu à l'aperçu).
 (function (root) {
@@ -408,6 +408,56 @@
           }
         };
       }],
+      // Statut et révision : lot de type « fields » (champs status, review_due, reviewed de letters_batch_apply) ; avant et après dans l'aperçu
+      status_review: ["Statut et révision", () => {
+        const LR = root.LetterReview;
+        const act = select("Action", [["status", "Changer le statut"], ["reviewed", "Marquer comme relues"], ["due", "Fixer l'échéance de révision"], ["add", "Ajouter des mois à l'échéance"], ["clear", "Effacer l'échéance"]]);
+        const holder = el("div", "lt-bulk-grid");
+        const st = select("Nouveau statut", LR.STATUS.map(([v, l]) => [v, l]));
+        const months = select("Prochaine révision dans", [["6", "6 mois"], ["12", "12 mois"], ["24", "24 mois"], ["", "Sans échéance"]]);
+        months.value = "12";
+        const date = el("input"); date.type = "date"; date.setAttribute("aria-label", "Date de l'échéance");
+        const add = field("Nombre de mois à ajouter", "1 à 120", 3); add.inputMode = "numeric";
+        const rebuild = () => {
+          const a = act.value;
+          holder.replaceChildren(...(a === "status" ? [lab("Nouveau statut", st)] : a === "reviewed" ? [lab("Prochaine révision dans", months)] : a === "due" ? [lab("Échéance", date)] : a === "add" ? [lab("Mois à ajouter à l'échéance actuelle", add)] : []));
+        };
+        act.addEventListener("change", rebuild);
+        rebuild();
+        const today = () => LR.todayIso();
+        const describe = (s, due) => `${LR.STATUS_LABEL[s] || s}, ${due ? "révision le " + LR.fmtDay(due) : "sans échéance"}`;
+        const nAdd = () => (/^\d{1,3}$/.test(add.value.trim()) ? Number(add.value.trim()) : 0);
+        return {
+          kind: "fields",
+          nodes: [lab("Action", act), holder, el("p", "muted", "Les médecins ne voient que les lettres actives : archiver ou passer en brouillon retire la lettre de leur consultation. Le texte et le Word ne changent pas."), el("p", "muted", "« Marquer comme relues » enregistre la date et votre nom, et fixe la prochaine échéance.")],
+          check() {
+            if (act.value === "due" && !/^\d{4}-\d{2}-\d{2}$/.test(date.value)) return "Choisissez la date de l'échéance.";
+            if (act.value === "add" && (nAdd() < 1 || nAdd() > 120)) return "Indiquez un nombre de mois entre 1 et 120.";
+            return null;
+          },
+          table: true,
+          rows: () => getRows(),
+          label() {
+            const a = act.value;
+            return a === "status" ? `Statut : ${LR.STATUS_LABEL[st.value].toLowerCase()}` : a === "reviewed" ? `Marquer comme relues (${months.value ? "prochaine révision dans " + months.value + " mois" : "sans échéance"})`
+              : a === "due" ? `Échéance de révision : ${LR.fmtDay(date.value)}` : a === "add" ? `Échéance de révision : ajouter ${plur(nAdd(), "mois", "mois")}` : "Échéance de révision effacée";
+          },
+          params() { return { op: "status_review", action: act.value, status: st.value, months: months.value || null, due: date.value || null, add: nAdd() || null }; },
+          plan(row) {
+            const cur = { s: row.status || "active", due: row.review_due || null };
+            const next = { s: cur.s, due: cur.due };
+            let fields = {};
+            if (act.value === "status") { next.s = st.value; fields = { status: next.s }; }
+            else if (act.value === "reviewed") { next.due = months.value ? LR.addMonths(today(), Number(months.value)) : null; fields = { reviewed: true, review_due: next.due }; }
+            else if (act.value === "due") { next.due = date.value; fields = { review_due: next.due }; }
+            else if (act.value === "add") { next.due = cur.due ? LR.addMonths(cur.due, nAdd()) : null; fields = { review_due: next.due }; }
+            else { next.due = null; fields = { review_due: null }; }
+            const same = act.value !== "reviewed" && next.s === cur.s && next.due === cur.due;
+            const after = describe(next.s, next.due) + (act.value === "reviewed" ? `, relue le ${LR.fmtDay(today())}` : "");
+            return { n: same ? 0 : 1, cells: [describe(cur.s, cur.due) + (cur.due === null && act.value === "add" ? " (rien à ajouter)" : ""), after], patch: same ? {} : { fields }, docx: null };
+          }
+        };
+      }],
       docx_regen: ["Régénérer le Word", () => {
         const [incLab, inc] = check("Inclure les lettres dont le Word est à jour");
         return {
@@ -564,7 +614,7 @@
       if (busy || !preview) return;
       const chosen = [...out.querySelectorAll("input[type=checkbox]:checked")].map((c) => preview[+c.dataset.i]);
       if (!chosen.length) return fail("Aucune lettre cochée.");
-      const label = op.label().slice(0, 200), kind = opSel.value;
+      const label = op.label().slice(0, 200), kind = op.kind || opSel.value;
       const what = kind === "delete" ? "mettre à la corbeille" : "modifier";
       if (!(await OnconicDialog.confirm(`${what[0].toUpperCase() + what.slice(1)} ${plur(chosen.length, "lettre", "lettres")} ? Opération : ${label}. Le lot sera numéroté et pourra être annulé depuis l'historique des lots.`, { confirmLabel: kind === "delete" ? "Supprimer" : "Appliquer", danger: kind === "delete" }))) return;
       busy = true; msg.className = "form-msg"; msg.textContent = "";

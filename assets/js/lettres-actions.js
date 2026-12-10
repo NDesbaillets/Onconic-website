@@ -37,6 +37,15 @@
     });
   }
 
+  // Pastilles de statut et de révision : icône et texte (la couleur ne porte jamais seule l'information)
+  const LR = () => window.LetterReview;
+  const statusPill = (s) => { const [v, label, icon] = LR().STATUS.find((x) => x[0] === s) || LR().STATUS[0]; const b = badge(`${icon} ${label}`, "lg-st lg-st-" + v); return b; };
+  const reviewPill = (due) => {
+    const st = LR().reviewState(due), text = LR().reviewText(due);
+    const b = badge(`${st === "overdue" ? "\u26A0 " : st === "soon" ? "\u25D4 " : ""}${text}`, "lg-rv lg-rv-" + st);
+    return b;
+  };
+
   // Articles 71 OAMal cités par les médicaments d'une lettre, ex. ["a", "b"] (repli sur le code pour les lettres importées avant art71)
   function art71Of(drugs) {
     const set = new Set();
@@ -64,7 +73,8 @@
 
   // ctx : { sb, canManage(r), canClinic(c), clinics() (cliniques connues), lastClinic(), refresh() (async),
   //         afterSave(payload) (après un enregistrement du formulaire), editText(r) (facultatif : ouvre l'éditeur du texte),
-  //         word (vrai : boutons Régénérer le Word et Remplacer par un nouveau Word), say(texte, classe) (message qui survit au rafraîchissement) }
+  //         word (vrai : boutons Régénérer le Word et Remplacer par un nouveau Word), say(texte, classe) (message qui survit au rafraîchissement),
+  //         status (vrai : section Statut et révision du panneau, page de gestion seulement) }
   function create(ctx) {
     const { sb } = ctx;
 
@@ -483,6 +493,69 @@
       return f;
     }
 
+    // ----- Statut et révision (page de gestion) -----
+    function statusPanel(r, b) {
+      const box = el("section", "lt-status");
+      box.setAttribute("aria-label", "Statut et révision");
+      const msg = el("p", "form-msg"); msg.setAttribute("role", "status"); msg.setAttribute("aria-live", "polite");
+      const say = (t, cls) => { msg.className = "form-msg" + (cls ? " " + cls : ""); msg.textContent = t; };
+      const last = el("p", "muted", "");
+      box.append(el("h3", null, "Statut et révision"), (() => { const p = el("p", "lt-status-pills"); p.append(statusPill(r.status), " ", reviewPill(r.review_due)); return p; })(), last);
+      sb.rpc("letters_review_info", { p_id: r.id }).then(({ data }) => {
+        if (!data || !data.reviewed_at) { last.textContent = "Aucune relecture enregistrée."; return; }
+        last.textContent = `Dernière relecture le ${LR().fmtDay(new Date(data.reviewed_at).toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }))}${data.reviewed_by_name ? " par " + data.reviewed_by_name : ""}.`;
+      }, () => { last.textContent = ""; });
+      if (!ctx.canManage(r)) { box.append(el("p", "muted", "Vous ne gérez pas la clinique de cette lettre : statut et relecture en lecture seule.")); return box; }
+      const fail = async (error) => {
+        if (error.code === "40001" || /conflit/.test(error.message || "")) {
+          // le panneau est reconstruit par le rechargement : le message vit aussi hors de lui
+          const t = "La lettre a été modifiée par une autre personne : elle est rechargée, recommencez.";
+          say(t, "error"); if (ctx.say) ctx.say(t, "error");
+          await ctx.refresh();
+          return;
+        }
+        say(error.code === "42501" ? "Droit refusé : vous n'administrez pas la clinique de cette lettre." : "Enregistrement impossible : " + (error.message || "erreur réseau") + ".", "error");
+      };
+      // Statut : liste et bouton (aucun changement à la simple navigation au clavier dans la liste)
+      const sel = el("select");
+      sel.id = "lt-status-sel"; sel.setAttribute("aria-label", "Nouveau statut");
+      LR().STATUS.forEach(([v, l]) => sel.append(new Option(l, v)));
+      sel.value = r.status || "active";
+      const lab = el("label", null, "Statut "); lab.append(sel);
+      const go = btn("Enregistrer le statut", "btn btn-outline", async () => {
+        if (sel.value === (r.status || "active")) return say("Le statut est déjà celui-ci.");
+        if (sel.value === "archived" && !(await OnconicDialog.confirm(`Archiver la lettre « ${r.title} » ? Elle disparaît de la consultation des médecins ; vous pourrez la réactiver depuis cette fiche.`, { confirmLabel: "Archiver", danger: true, title: "Archiver la lettre" }))) return;
+        go.disabled = true; say("Enregistrement…");
+        const { data, error } = await sb.rpc("letters_set_status", { p_ids: [r.id], p_status: sel.value, p_reason: null });
+        go.disabled = false;
+        if (error) return fail(error);
+        if (!data.applied) return say("Aucun changement : " + (data.skipped[0] && data.skipped[0].reason === "droit" ? "clinique non gérée." : "la lettre a déjà ce statut."), "error");
+        if (ctx.say) ctx.say(`Statut de « ${r.title} » : ${(LR().STATUS_LABEL[sel.value] || sel.value).toLowerCase()}.`, "ok");
+        await ctx.refresh();
+      });
+      const row1 = el("div", "btn-row lt-status-row"); row1.append(lab, go);
+      // Relecture : durée proposée, note facultative
+      const note = el("input"); note.maxLength = 200; note.autocomplete = "off"; note.setAttribute("aria-label", "Note de relecture (facultatif)"); note.placeholder = "ex. limitation LS vérifiée";
+      const nl = el("label", null, "Note de relecture (facultatif) "); nl.append(note);
+      const grp = el("div", "btn-row lt-status-row"); grp.setAttribute("role", "group"); grp.setAttribute("aria-label", "Marquer comme relue, prochaine révision dans");
+      const review = async (months, label, trigger) => {
+        grp.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+        say("Enregistrement…");
+        const { error } = await sb.rpc("letters_mark_reviewed", { p_id: r.id, p_months: months, p_base: r.updated_at, p_note: note.value.trim() || null });
+        grp.querySelectorAll("button").forEach((x) => { x.disabled = false; });
+        if (error) return fail(error);
+        if (ctx.say) ctx.say(`« ${r.title} » marquée comme relue (${label}).`, "ok");
+        await ctx.refresh();
+      };
+      for (const [m, label] of [[6, "6 mois"], [12, "12 mois"], [24, "24 mois"], [null, "Sans échéance"]]) {
+        const x = btn(label, "btn btn-outline", () => review(m, label === "Sans échéance" ? "sans échéance" : "prochaine révision dans " + label, x));
+        x.setAttribute("aria-label", `Marquer comme relue, prochaine révision : ${label === "Sans échéance" ? "sans échéance" : "dans " + label}`);
+        grp.append(x);
+      }
+      box.append(row1, el("p", "muted", "Les médecins ne voient que les lettres actives. Une échéance dépassée n'empêche pas d'utiliser la lettre."), nl, el("p", "lt-status-h", "Marquer comme relue, prochaine révision dans :"), grp, msg);
+      return box;
+    }
+
     // Fiche d'une lettre avec ses actions (r : id, file, title, clinic, note, html, ...)
     function detail(r) {
       const b = el("div", "ug-body");
@@ -526,6 +599,7 @@
           actions.append(regenBtn, replBtn);
         }
       }
+      if (ctx.status && r.status && window.LetterReview) b.append(statusPanel(r, b));
       const letter = el("article", "lt-letter");
       // HTML déjà nettoyé à l'import ; nettoyé encore ici par sécurité
       letter.innerHTML = window.LetterParse.sanitize(r.html);
@@ -549,5 +623,5 @@
     fill("dx-list", dx); fill("mk-list", mk);
   }
 
-  window.LettersActions = { create, loadSuggestions, exportRows, loadScript, art71Of, art71Badges, BLOCS, norm, el, badge, plur, splitList, LINES, LINE_LABEL };
+  window.LettersActions = { create, statusPill, reviewPill, loadSuggestions, exportRows, loadScript, art71Of, art71Badges, BLOCS, norm, el, badge, plur, splitList, LINES, LINE_LABEL };
 })();

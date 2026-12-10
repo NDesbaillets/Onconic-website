@@ -245,6 +245,18 @@
         });
       }
 
+      // Lettres d'assurance : administrateurs seulement, nombre de lettres échues ou à réviser dans les 60 jours (aucun nombre pour les autres)
+      if (myTools && myTools.includes("lettres")) {
+        sb.rpc("letters_is_admin_any").then(({ data: adm }) => {
+          if (adm !== true) return null;
+          return sb.rpc("letters_review_overview", { p_within_days: 60 });
+        }).then((res) => {
+          const o = res && res.data;
+          const n = o && o.overdue && o.soon ? Number(o.overdue.n) + Number(o.soon.n) : 0;
+          if (n > 0) app.querySelectorAll('[data-tool="lettres"] .hex-tag').forEach((tag) => { tag.textContent = lang === "fr" ? `${n} à réviser →` : `${n} to review →`; });
+        }).catch(() => {});
+      }
+
       document.getElementById("logout").addEventListener("click", async () => {
         await sb.auth.signOut();
         location.href = base + "/";

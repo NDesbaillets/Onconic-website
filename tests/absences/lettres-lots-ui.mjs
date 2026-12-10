@@ -110,7 +110,7 @@ try {
   const g = await open({ width: 1440, height: 900 }, { previews: { 12: { batch: 12, label: 'pembrolizumab : nom commercial « Keytruda » → « Keytruda B »', status: 'closed', restorable: 14, modified_since: 1, forbidden: 0, already: 0,
     items: [{ id: 1, title: 'Lettre 001 pembrolizumab', clinic: 'Thoracique', state: 'modified_since' }] } }, undo: { restored: 14, modified_since: [1], failed: [], forbidden: 0, status: 'partly_undone' } });
   await selectAll(g, 60);
-  assert.equal(await g.locator('select[aria-label="Opération en lot"] option').count(), 6);
+  assert.equal(await g.locator('select[aria-label="Opération en lot"] option').count(), 7);
   assert.equal(await applyBtn(g).count(), 0);
   await g.fill(`${SUB} input[aria-label="Substance"]`, 'pembro');
   await g.selectOption(`${SUB} select[aria-label="Ancien nom commercial"]`, 'Keytruda');

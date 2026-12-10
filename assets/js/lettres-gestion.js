@@ -1,12 +1,14 @@
 // Lettres d'assurance : page de gestion (administrateurs globaux ou par clinique).
 // Filtres et tableau paginé via les RPC letters_list, letters_facets et letters_ids (la RLS de lecture s'applique) ;
 // sélection persistante, Word d'une lettre (régénération, dépôt, comparaison de versions : lettres-actions.js), opérations en lot sur la sélection (lettres-bulk.js) et historique des lots avec annulation (lettres-lots.js), export, rapport d'intégrité, outils d'import (tableur et Word, dépôt, export complet, corbeille).
+// Statuts (brouillon, active, archivée) et dates de révision : colonnes, filtres, bandeau d'alerte (letters_review_overview), panneau de la lettre.
 // Le serveur contrôle tous les droits : l'interface ne limite que ce qui est affiché ou proposé.
 (function () {
   const cfg = window.ONCONIC_CONFIG || {};
   const sb = window.supabase && cfg.supabaseUrl ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
   const A = window.LettersActions;
   const { el, badge, norm, plur } = A;
+  const LR = window.LetterReview;
   const $ = (id) => document.getElementById(id);
   const PAGE = 50;
   const EXCELJS = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
@@ -19,20 +21,21 @@
   const INTEGRITY = [["no_drugs", "Sans médicament reconnu"], ["no_clinic", "Sans clinique"], ["no_line", "Sans ligne thérapeutique"],
     ["coverage_autre", "Base de prise en charge « autre »"], ["dup_file", "Noms de fichier en double"],
     ["dup_title", "Titres identiques dans une même clinique"], ["dup_position", "Positions en double"],
-    ["word_stale", "Word d'origine périmé (texte modifié depuis)"], ["batch_open", "Lots interrompus (ouverts depuis plus d'une heure)"]];
+    ["word_stale", "Word d'origine périmé (texte modifié depuis)"], ["review_overdue", "Révision échue (lettres actives)"],
+    ["batch_open", "Lots interrompus (ouverts depuis plus d'une heure)"]];
   // Filtre -> paramètre d'adresse ; les listes sont séparées par des virgules
   const PARAMS = { q: "q", clinics: "clinic", coverage: "cov", lines: "line", routes: "route", substance: "sub", co_substance: "co",
     brand: "brand", company: "company", diagnosis: "dx", marker: "mk",
-    substance_exact: "sub_x", brand_exact: "brand_x", company_exact: "company_x" };
+    substance_exact: "sub_x", brand_exact: "brand_x", company_exact: "company_x", status: "status", review: "review" };
   // Zone de saisie -> [filtre « contient », filtre exact] ; une valeur choisie dans la liste des décomptes applique le filtre exact
   const SUGGEST = { "lg-sub": ["substance", "substance_exact", "substances"], "lg-brand": ["brand", "brand_exact", "brands"], "lg-company": ["company", "company_exact", "companies"] };
-  const LISTS = new Set(["clinics", "coverage", "lines", "routes"]);
-  const empty = () => ({ q: "", clinics: [], coverage: [], lines: [], routes: [], substance: "", co_substance: "", brand: "", company: "", diagnosis: "", marker: "", substance_exact: "", brand_exact: "", company_exact: "" });
+  const LISTS = new Set(["clinics", "coverage", "lines", "routes", "status"]);
+  const empty = () => ({ q: "", clinics: [], coverage: [], lines: [], routes: [], substance: "", co_substance: "", brand: "", company: "", diagnosis: "", marker: "", substance_exact: "", brand_exact: "", company_exact: "", status: [], review: "" });
 
   // my : null = toutes les cliniques ; liste = cliniques gérées
   const state = { f: empty(), sort: "title", page: 0, sel: new Set(), my: [], total: 0, rows: [], open: null, known: new Set(), seq: 0, lastClinic: "", facets: null };
   let sv = null, bulkApi = null, bulkRows = [], actions = null, selSig = "", textEditor = null, lots = null;
-  const BULK_COLS = "id, title, clinic, drugs, html, updated_at, lines, trial, keywords, note, diagnosis, markers, docx_current";
+  const BULK_COLS = "id, title, clinic, drugs, html, updated_at, lines, trial, keywords, note, diagnosis, markers, docx_current, status, review_due, reviewed_at";
 
   const canClinic = (c) => state.my === null || (!!c && state.my.some((m) => norm(m) === norm(c)));
   const canManage = (r) => canClinic(r.clinic);
@@ -48,7 +51,7 @@
     }
     // Administrateur par clinique : ses cliniques par défaut, sauf choix explicite dans l'adresse
     if (!u.has("clinic") && state.my && state.my.length) state.f.clinics = [...state.my];
-    if (/^-?(title|clinic|updated_at|position)$/.test(u.get("sort") || "")) state.sort = u.get("sort");
+    if (/^-?(title|clinic|updated_at|position|review_due)$/.test(u.get("sort") || "")) state.sort = u.get("sort");
     state.page = Math.max(0, (parseInt(u.get("page"), 10) || 1) - 1);
   }
   function writeUrl() {
@@ -102,8 +105,30 @@
     group($("lg-f-coverage"), COVER.map(([v, l]) => [v, l, countOf(fc.coverage, v, (a, b) => a === b)]), "coverage");
     group($("lg-f-lines"), A.LINES.map(([v, l]) => [v, l, countOf(fc.lines, v, (a, b) => a === b)]), "lines");
     group($("lg-f-routes"), ROUTES.map(([v, l]) => [v, l, countOf(fc.routes, v, (a, b) => a === b)]), "routes");
+    group($("lg-f-status"), LR.STATUS.map(([v, l]) => [v, l, countOf(fc.statuses, v, (a, b) => a === b)]), "status");
+    renderReview(fc.review);
     const fill = (id, list) => $(id).replaceChildren(...(list || []).map((x) => { const o = el("option", null, `${x.n} lettre${x.n > 1 ? "s" : ""}`); o.value = x.v; return o; }));
     fill("lg-dl-substances", fc.substances); fill("lg-dl-brands", fc.brands); fill("lg-dl-companies", fc.companies);
+  }
+
+  // Révision : un seul choix (boutons radio) ; les décomptes viennent de letters_facets (absents avant la migration : pas de décompte)
+  function renderReview(counts) {
+    const box = $("lg-f-review"), opts = [["", "Toutes"], ...LR.REVIEW];
+    if (box.dataset.built !== "1") {
+      box.dataset.built = "1";
+      box.replaceChildren(...opts.map(([v, label]) => {
+        const l = el("label", "lg-check"), c = el("input");
+        c.type = "radio"; c.name = "lg-review"; c.value = v; c.dataset.key = "review";
+        l.append(c, el("span", "lg-check-label", label), el("span", "muted lg-n"));
+        return l;
+      }));
+    }
+    [...box.children].forEach((l, i) => {
+      const c = l.querySelector("input"), v = opts[i][0], n = counts && v ? counts[v] : null;
+      c.checked = state.f.review === v;
+      c.disabled = n === 0 && !c.checked;
+      l.querySelector(".lg-n").textContent = n == null ? "" : ` (${n})`;
+    });
   }
 
   function syncControls() {
@@ -172,6 +197,8 @@
       const cv = td("lg-c-cover");
       (r.coverage || []).forEach((c) => cv.append(badge(COVER_LABEL[c] || c, c.startsWith("art71") ? "ug-warn" : "")));
       td("lg-c-lines").textContent = (r.lines || []).map((x) => A.LINE_LABEL[x] || x).join(", ");
+      const stc = td("lg-c-status"); if (r.status) stc.append(A.statusPill(r.status));
+      const rvc = td("lg-c-review"); if (r.status) rvc.append(A.reviewPill(r.review_due));
       td("lg-c-date").textContent = r.updated_at ? new Date(r.updated_at).toLocaleDateString("fr-CH") : "";
       if (state.open === r.id) { tr.classList.add("is-active"); open.setAttribute("aria-current", "true"); }
       return tr;
@@ -232,11 +259,11 @@
 
   // ----- Lettre ouverte (panneau de droite sur ordinateur, sous le tableau sinon) -----
   async function openLetter(id, keepScroll) {
-    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, docx_current";
+    const cols = "id, position, file, title, clinic, diagnosis, markers, lines, trial, keywords, note, drugs, html, updated_at, docx_current, status, review_due, reviewed_at";
     const q = (c) => sb.from("letters").select(c).eq("id", id).single();
     let { data, error } = await q(cols);
-    // Avant la migration docx_current : colonne absente (42703), on relit sans elle et le Word est tenu pour à jour
-    if (error && error.code === "42703") { ({ data, error } = await q(cols.replace(", docx_current", ""))); if (data) data.docx_current = true; }
+    // Avant les migrations Word et statuts : colonnes absentes (42703), on relit sans elles (Word tenu pour à jour, pas de section statut)
+    if (error && error.code === "42703") { ({ data, error } = await q(cols.replace(", docx_current, status, review_due, reviewed_at", ""))); if (data) data.docx_current = true; }
     if (error || !data) return closeLetter(true);
     state.open = id;
     if (sv && sv.desktop()) {
@@ -270,6 +297,7 @@
 
   // Après une action (modification, suppression, restauration, lot) : liste relue, lettre ouverte relue ou fermée
   async function refresh() {
+    loadAlert();
     await load(true);
     if (state.open != null) {
       const { data } = await sb.from("letters").select("id").eq("id", state.open).maybeSingle();
@@ -285,6 +313,7 @@
     const size = cols.includes("html") ? 50 : 200;
     for (let i = 0; i < ids.length; i += size) {
       const { data, error } = await sb.from("letters").select(cols).in("id", ids.slice(i, i + size));
+      if (error && error.code === "42703") throw new Error("la migration des statuts n'est pas encore appliquée (colonnes de statut absentes)");
       if (error) throw error;
       out.push(...data);
       if (onProgress) onProgress(Math.min(i + size, ids.length), ids.length);
@@ -334,6 +363,26 @@
     btn.disabled = !state.sel.size;
   }
 
+  // ----- Bandeau d'alerte : révisions échues ou proches (cliniques gérées de l'appelant) -----
+  async function loadAlert() {
+    const box = $("lg-alert");
+    const { data, error } = await sb.rpc("letters_review_overview", { p_within_days: 60 });
+    if (error || !data) { box.hidden = true; return; }   // avant la migration des statuts : pas de bandeau
+    const soon = data.soon.n, late = data.overdue.n;
+    if (!soon && !late) { box.hidden = true; box.replaceChildren(); return; }
+    const go = (label, review) => {
+      const b = el("button", "lg-alert-link", label);
+      b.type = "button";
+      b.addEventListener("click", () => change((f) => { f.status = ["active"]; f.review = review; }));
+      return b;
+    };
+    const parts = [];
+    if (soon) parts.push(go(`${plur(soon, "lettre à réviser", "lettres à réviser")} dans les 60 jours`, "d60"));
+    if (late) parts.push(go(`${late} échue${late > 1 ? "s" : ""}`, "overdue"));
+    box.replaceChildren(el("span", "lg-alert-icon", "\u26A0 "), parts[0], ...(parts[1] ? [", ", parts[1]] : []));
+    box.hidden = false;
+  }
+
   // ----- Rapport d'intégrité -----
   async function integrity() {
     const out = $("lg-integrity-out");
@@ -375,7 +424,7 @@
           const b = el("button", "lg-open", x.title);
           b.type = "button";
           b.addEventListener("click", () => openLetter(x.id));
-          li.append(b, ` ${x.clinic || "sans clinique"}, ${x.file}`);
+          li.append(b, key === "review_overdue" ? ` ${x.clinic || "sans clinique"}, échéance du ${LR.fmtDay(x.due)}` : ` ${x.clinic || "sans clinique"}, ${x.file}`);
           ul.append(li);
         });
         d.append(ul);
@@ -543,6 +592,7 @@
     $("lg-filters").addEventListener("change", (e) => {
       const c = e.target;
       if (!c.dataset || !c.dataset.key) return;
+      if (c.type === "radio") return change((f) => { f.review = c.value; });
       change((f) => {
         const list = f[c.dataset.key].filter((x) => norm(x) !== norm(c.value));
         if (c.checked) list.push(c.value);
@@ -592,7 +642,7 @@
     if (state.my) state.my.forEach((c) => state.known.add(c));
     if (state.my) { $("lg-scope").hidden = false; $("lg-scope").textContent = `Vous administrez les lettres de : ${state.my.join(", ")}. Vous lisez toutes les lettres : la liste est filtrée sur vos cliniques par défaut, mais la sélection, le changement en bloc et l'export ne portent que sur vos cliniques.`; }
     actions = A.create({
-      sb, canManage, canClinic, refresh, word: true,
+      sb, canManage, canClinic, refresh, word: true, status: true,
       say: (text, cls) => setMsg("lg-selmsg", text, cls),   // le panneau de la lettre est reconstruit après un enregistrement : le message vit hors de lui
       clinics: () => [...state.known],
       lastClinic: () => defaultClinic() || "",
@@ -612,6 +662,7 @@
     $("lg-status").hidden = true;
     syncControls();
     A.loadSuggestions(sb);
+    loadAlert();
     await load(true);
   })();
 })();
