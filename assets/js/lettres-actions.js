@@ -78,9 +78,11 @@
   function create(ctx) {
     const { sb } = ctx;
 
-    async function copy(r, btn) {
-      const html = window.LetterParse.sanitize(r.html).replace(/<table>/g, '<table border="1" cellpadding="4" cellspacing="0">');
-      const plain = new DOMParser().parseFromString(r.html, "text/html").body.innerText;
+    // Copie HTML + texte brut (html : texte de la lettre, éventuellement rempli par « Compléter »)
+    async function copyHtml(src, btn) {
+      const label = btn.textContent;
+      const html = window.LetterParse.sanitize(src).replace(/<table>/g, '<table border="1" cellpadding="4" cellspacing="0">');
+      const plain = new DOMParser().parseFromString(src, "text/html").body.innerText;
       try {
         if (window.ClipboardItem) {
           await navigator.clipboard.write([new ClipboardItem({
@@ -90,8 +92,9 @@
         } else await navigator.clipboard.writeText(plain);
         btn.textContent = "Copiée";
       } catch { btn.textContent = "Copie impossible"; }
-      setTimeout(() => (btn.textContent = "Copier la lettre"), 1500);
+      setTimeout(() => (btn.textContent = label), 1500);
     }
+    const copy = (r, btn) => copyHtml(r.html, btn);
 
     function saveBase64(b64, name) {
       const bin = atob(b64);
@@ -109,6 +112,18 @@
       btn.disabled = false;
       if (error || !data || !data.docx) { btn.textContent = "Indisponible"; return; }
       saveBase64(data.docx, r.file);
+    }
+
+    // Word rempli (« Compléter », 6a) : généré dans le navigateur à partir du HTML rempli et du Word d'origine de la lettre (modèle minimal s'il est
+    // absent ou illisible). Seul le Word d'origine est lu en base ; le texte saisi n'est ni envoyé ni enregistré. Nom du fichier : celui de la lettre.
+    async function filledWord(r, html) {
+      await loadScript(JSZIP, "JSZip");
+      const { data } = await sb.from("letters").select("docx").eq("id", r.id).single();
+      const base64 = data && data.docx ? data.docx : null;
+      let g;
+      try { g = await window.LetterDocx.generate(html, { base64, JSZip: window.JSZip }); }
+      catch (e) { if (!base64) throw e; g = await window.LetterDocx.generate(html, { base64: null, JSZip: window.JSZip }); }
+      saveBase64(g.base64, r.file);
     }
 
     async function remove(r) {
@@ -571,7 +586,15 @@
       dl.type = "button";
       if (stale) dl.title = "Word d'origine, avant les dernières modifications du texte";
       dl.addEventListener("click", () => download(r, dl));
-      actions.append(copyBtn, dl);
+      actions.append(copyBtn);
+      // Zones « [...] » à compléter dans le navigateur (6a) ; rien n'est enregistré ni envoyé
+      if (window.LettersCompleter && window.LetterParse.brackets(r.html).length) {
+        const fill = el("button", "btn btn-outline ug-copy", "Compléter");
+        fill.type = "button";
+        fill.addEventListener("click", () => window.LettersCompleter.open({ html: r.html, copy: copyHtml, word: window.LetterDocx ? (h) => filledWord(r, h) : null }));
+        actions.append(fill);
+      }
+      actions.append(dl);
       if (ctx.canManage(r)) {
         if (ctx.editText) {
           const text = el("button", "btn btn-outline ug-copy", "Modifier le texte");

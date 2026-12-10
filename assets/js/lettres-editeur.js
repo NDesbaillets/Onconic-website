@@ -11,17 +11,11 @@
   const COLS = "id, title, clinic, html, drugs, updated_at, docx_current";
 
   // Fonctions pures, testables : texte brut d'un HTML, première ligne, zones entre crochets, écarts du tableau des médicaments
-  function plainText(html) {
-    const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
-    doc.body.querySelectorAll("p, h1, h2, h3, h4, li, tr, br").forEach((n) => n.after("\n"));
-    doc.body.querySelectorAll("td, th").forEach((n) => n.after("\t"));
-    return doc.body.textContent.replace(/\n{3,}/g, "\n\n").trim();
-  }
+  const { plainText, brackets } = window.LetterParse;   // partagés (letter-parse.js)
   function firstLine(html) {
     const p = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html").querySelector("p");
     return p ? p.textContent.trim() : "";
   }
-  const brackets = (html) => [...new Set(plainText(html).match(/\[[^\]\n]+\]/g) || [])];
   function drugDiff(oldD, newD) {
     const t = (v) => String(v || "").trim();
     const out = [];
