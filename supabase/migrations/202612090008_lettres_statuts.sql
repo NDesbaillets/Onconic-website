@@ -251,7 +251,7 @@ revoke execute on function public.letters_review_overview(int) from public, anon
 grant execute on function public.letters_review_overview(int) to authenticated;
 
 -- 5. Filtres, liste et décomptes (security invoker : la politique de lecture s'applique) --------------------------------------------------
--- Version de 0004 + filtres status (liste parmi draft, active, archived) et review (overdue, d30, d60 : échéance entre aujourd'hui et dans 30 ou 60 jours, none : sans échéance)
+-- Version de 0004 + filtres status (liste parmi draft, active, archived) et review (lettres actives seulement : overdue, d30, d60 : échéance entre aujourd'hui et dans 30 ou 60 jours, none : sans échéance)
 create or replace function public.letters_match(p_filters jsonb default '{}'::jsonb)
 returns setof bigint language plpgsql stable security invoker set search_path = public, pg_temp as $$
 declare
@@ -306,7 +306,7 @@ begin
     and (v_dx is null or public.letters_fold(l.diagnosis) like v_dx)
     and (v_mk is null or public.letters_fold(l.markers) like v_mk)
     and (v_status is null or l.status = any (v_status))
-    and (v_review is null or case v_review
+    and (v_review is null or l.status = 'active' and case v_review
            when 'overdue' then l.review_due < v_today
            when 'd30' then l.review_due between v_today and v_today + 30
            when 'd60' then l.review_due between v_today and v_today + 60
@@ -385,9 +385,9 @@ returns jsonb language sql stable security invoker set search_path = public, pg_
     'statuses', coalesce((select jsonb_agg(jsonb_build_object('v', x.v, 'n', x.n) order by x.v) from (
         select l.status as v, count(*) as n from public.letters l
         where l.id in (select m from public.letters_match(fl.v - 'status') m) group by l.status) x), '[]'::jsonb),
-    'review', (select jsonb_build_object('overdue', count(*) filter (where l.review_due < t.d),
-        'd30', count(*) filter (where l.review_due between t.d and t.d + 30), 'd60', count(*) filter (where l.review_due between t.d and t.d + 60),
-        'none', count(*) filter (where l.review_due is null))
+    'review', (select jsonb_build_object('overdue', count(*) filter (where l.status = 'active' and l.review_due < t.d),
+        'd30', count(*) filter (where l.status = 'active' and l.review_due between t.d and t.d + 30),
+        'd60', count(*) filter (where l.status = 'active' and l.review_due between t.d and t.d + 60), 'none', count(*) filter (where l.status = 'active' and l.review_due is null))
       from public.letters l, (select public.letters_today() as d) t
       where l.id in (select m from public.letters_match(fl.v - 'review') m)),
     'companies', public.letters_drug_facet(fl.v - 'company' - 'company_exact', 'company', 50),

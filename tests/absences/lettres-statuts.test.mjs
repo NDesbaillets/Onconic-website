@@ -355,14 +355,14 @@ test('lettres : statuts, révision et alertes (étape 5b)', async (t) => {
       await as(0); await refuse('select letters_review_overview(60)', [], /permission denied|admin only/);
       // filtres du tableau
       await as(1);
-      assert.deepEqual(await listed({ review: 'overdue' }), ['a', 'f']);
+      assert.deepEqual(await listed({ review: 'overdue' }), ['a'], 'archivée échue : exclue');
       assert.deepEqual(await listed({ review: 'overdue', status: ['active'] }), ['a']);
       assert.deepEqual(await listed({ review: 'd30' }), ['b', 'e']);
       assert.deepEqual(await listed({ review: 'd60' }), ['b', 'c', 'e']);
-      assert.deepEqual(await listed({ review: 'none' }), ['d']);
+      assert.deepEqual(await listed({ review: 'none' }), [], 'brouillon sans échéance : exclu');
       await refuse("select * from letters_list('{\"review\":\"bientôt\"}'::jsonb)", [], /filtre de révision inconnu/);
       const fc = await one("select letters_facets('{}'::jsonb)");
-      assert.deepEqual(fc.review, { overdue: 2, d30: 2, d60: 3, none: 1 });
+      assert.deepEqual(fc.review, { overdue: 1, d30: 2, d60: 3, none: 0 });
       // tri par échéance : sans échéance en dernier, dans les deux sens
       assert.deepEqual((await rows("select file from letters_list('{}'::jsonb,'review_due')")).map((r) => r.file[0]), ['f', 'a', 'e', 'b', 'c', 'd']);
       assert.deepEqual((await rows("select file from letters_list('{}'::jsonb,'-review_due')")).map((r) => r.file[0]), ['c', 'b', 'e', 'a', 'f', 'd']);

@@ -313,6 +313,7 @@
     const size = cols.includes("html") ? 50 : 200;
     for (let i = 0; i < ids.length; i += size) {
       const { data, error } = await sb.from("letters").select(cols).in("id", ids.slice(i, i + size));
+      if (error && error.code === "42703") throw new Error("la migration des statuts n'est pas encore appliquée (colonnes de statut absentes)");
       if (error) throw error;
       out.push(...data);
       if (onProgress) onProgress(Math.min(i + size, ids.length), ids.length);
