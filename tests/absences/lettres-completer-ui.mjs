@@ -35,7 +35,10 @@ const HTML1 = '<p>Demande pour [Nom du patient], né le [date de naissance].</p>
 const ROWS = [
   { id: 1, position: 1, file: 'Lettre un.docx', title: 'Lettre avec zones', html: HTML1, docx: null },
   { id: 2, position: 2, file: 'Lettre deux.docx', title: 'Lettre sans zone', html: '<p>Texte sans zone.</p>', docx: null },
-  { id: 3, position: 3, file: 'Lettre trois.docx', title: 'Lettre avec Word', html: '<p>Pour [Nom du patient] et [numéro d\'assuré].</p>', docx: await origin() }
+  { id: 3, position: 3, file: 'Lettre trois.docx', title: 'Lettre avec Word', html: '<p>Pour [Nom du patient] et [numéro d\'assuré].</p>', docx: await origin() },
+  { id: 4, position: 4, file: 'Lettre quatre.docx', title: 'Lettre zone coupée', html: '<p>[a <b>b</b>] et [ok].</p>', docx: null },
+  { id: 5, position: 5, file: 'Lettre cinq.docx', title: 'Lettre seulement coupée', html: '<p>[a <b>b</b>] seul.</p>', docx: null },
+  { id: 6, position: 6, file: 'Lettre six.docx', title: 'Lettre lecture en échec', html: '<p>[x] ici.</p>', docx: null }
 ].map((r) => ({ clinic: 'Thoracique', diagnosis: 'CBNPC', markers: '', lines: ['1L'], trial: '', keywords: '', note: null, drugs: [], docx_current: true, status: 'active', ...r }));
 
 const MOCK = `
@@ -52,7 +55,7 @@ const builder = (table) => {
   let id = null;
   const run = () => ({ data: table === 'letters' ? (id == null ? rows.map((r) => ({ ...r, docx: undefined })) : rows.filter((r) => r.id === id)) : [], error: null });
   const q = { select: (c) => { window.__calls.push({ table, cols: c }); return q; }, order: () => q, range: () => q, eq: (c, v) => { id = v; return q; },
-    single: async () => table === 'profiles' ? { data: { role: 'clinician' }, error: null } : { data: JSON.parse(JSON.stringify(run().data[0])), error: null },
+    single: async () => table === 'letters' && id === 6 ? { data: null, error: { message: 'boom' } } : table === 'profiles' ? { data: { role: 'clinician' }, error: null } : { data: JSON.parse(JSON.stringify(run().data[0])), error: null },
     maybeSingle: async () => ({ data: null, error: null }), then: (ok, ko) => Promise.resolve(run()).then(ok, ko) };
   return q;
 };
@@ -165,6 +168,35 @@ try {
   assert.ok(x3.includes('Patient Fictif') && x3.includes('[numéro d\'assuré]') && !x3.includes('[Nom du patient]'));
   await dlg.getByRole('button', { name: 'Fermer', exact: true }).click();
   ok('Word d\'origine conservé (en-tête), zone vide confirmée puis conservée');
+
+  // ===== 6b. Copie rapide, zone coupée, lecture du Word en échec =====
+  await open('Lettre avec zones');
+  await page.getByRole('button', { name: 'Compléter', exact: true }).click();
+  await dlg.locator('input').first().fill('Fictif');
+  const cb = dlg.getByRole('button', { name: /^Copi/ });
+  await dlg.locator('input').nth(1).fill('x'); await dlg.locator('input').nth(2).fill('y');
+  await cb.click(); await cb.click();
+  await page.waitForTimeout(1900);
+  assert.equal(await cb.innerText(), 'Copier la lettre remplie', 'le libellé revient malgré deux clics rapprochés');
+  await dlg.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await open('Lettre zone coupée');
+  await page.getByRole('button', { name: 'Compléter', exact: true }).click();
+  assert.equal(await dlg.locator('input').count(), 1);
+  assert.equal(await dlg.locator('.lc-count').innerText(), '1 zone à compléter');
+  assert.match(await dlg.innerText(), /1 zone est coupée par la mise en forme/);
+  await dlg.locator('input').fill('ok');
+  assert.equal(await dlg.locator('.lc-count').innerText(), 'Toutes les zones sont complétées.');
+  await dlg.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await open('Lettre seulement coupée');
+  await page.getByRole('button', { name: 'Copier la lettre' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Compléter', exact: true }).count(), 0, 'aucune zone remplissable : pas de bouton');
+  await open('Lettre lecture en échec');
+  await page.getByRole('button', { name: 'Compléter', exact: true }).click();
+  await dlg.locator('input').fill('v');
+  await dlg.getByRole('button', { name: 'Télécharger le Word rempli' }).click();
+  await dlg.getByText("Le Word n'a pas pu être généré.").waitFor();
+  await dlg.getByRole('button', { name: 'Fermer', exact: true }).click();
+  ok('Libellé de copie restauré après deux clics, zone coupée signalée sans mentir, lecture du Word en échec : erreur affichée');
 
   // ===== 7. Confidentialité =====
   const net = await page.evaluate(() => window.__net);

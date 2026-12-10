@@ -80,7 +80,7 @@
 
     // Copie HTML + texte brut (html : texte de la lettre, éventuellement rempli par « Compléter »)
     async function copyHtml(src, btn) {
-      const label = btn.textContent;
+      const label = (btn.dataset.label = btn.dataset.label || btn.textContent);   // lu une seule fois : deux clics rapprochés ne figent pas « Copiée »
       const html = window.LetterParse.sanitize(src).replace(/<table>/g, '<table border="1" cellpadding="4" cellspacing="0">');
       const plain = new DOMParser().parseFromString(src, "text/html").body.innerText;
       try {
@@ -118,7 +118,8 @@
     // absent ou illisible). Seul le Word d'origine est lu en base ; le texte saisi n'est ni envoyé ni enregistré. Nom du fichier : celui de la lettre.
     async function filledWord(r, html) {
       await loadScript(JSZIP, "JSZip");
-      const { data } = await sb.from("letters").select("docx").eq("id", r.id).single();
+      const { data, error } = await sb.from("letters").select("docx").eq("id", r.id).single();
+      if (error) throw new Error("lecture du Word d'origine impossible");
       const base64 = data && data.docx ? data.docx : null;
       let g;
       try { g = await window.LetterDocx.generate(html, { base64, JSZip: window.JSZip }); }
@@ -588,7 +589,7 @@
       dl.addEventListener("click", () => download(r, dl));
       actions.append(copyBtn);
       // Zones « [...] » à compléter dans le navigateur (6a) ; rien n'est enregistré ni envoyé
-      if (window.LettersCompleter && window.LetterParse.brackets(r.html).length) {
+      if (window.LettersCompleter && window.LetterParse.textZones(r.html).length) {
         const fill = el("button", "btn btn-outline ug-copy", "Compléter");
         fill.type = "button";
         fill.addEventListener("click", () => window.LettersCompleter.open({ html: r.html, copy: copyHtml, word: window.LetterDocx ? (h) => filledWord(r, h) : null }));

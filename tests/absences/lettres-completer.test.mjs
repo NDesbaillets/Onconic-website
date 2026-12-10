@@ -7,12 +7,12 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let chromium, jszipPath;
 try { ({ chromium } = require('playwright')); jszipPath = require.resolve('jszip/dist/jszip.min.js'); } catch { /* absent */ }
-const skip = chromium ? false : 'Playwright ou JSZip absent (NODE_PATH=/opt/node-tools/node_modules)';
-if (!chromium) console.warn('\n!!! AVERTISSEMENT : Playwright/JSZip absent, lettres-completer.test.mjs est IGNORÉ. !!!\n');
+const skip = chromium && jszipPath ? false : 'Playwright ou JSZip absent (NODE_PATH=/opt/node-tools/node_modules)';
+if (skip) console.warn('\n!!! AVERTISSEMENT : Playwright/JSZip absent, lettres-completer.test.mjs est IGNORÉ. !!!\n');
 const ROOT = new URL('../../', import.meta.url).pathname;
 let browser, page;
 before(async () => {
-  if (!chromium) return;
+  if (skip) return;
   browser = await chromium.launch({ args: ['--no-sandbox'] });
   page = await (await browser.newContext()).newPage();
   await page.setContent('<!doctype html><body></body>');
@@ -70,4 +70,10 @@ test('Word rempli : valeur dans document.xml, zone remplie disparue, valeur éch
   assert.ok(!r.includes('[Nom du patient]'), 'zone remplie absente');
   assert.ok(r.includes('[autre zone]'), 'zone vide conservée');
   assert.ok(!/Dupont & Fils|<test>/.test(r), 'ni esperluette ni balise brutes');
+});
+
+test('textZones : seules les zones d\'un nœud texte unique sont remplissables', { skip }, async () => {
+  const h = '<p>[a <b>b</b>] et [c] et <b>[d]</b></p>';
+  assert.deepEqual(await page.evaluate((x) => window.LetterParse.textZones(x), h), ['[c]', '[d]']);
+  assert.deepEqual(await brackets(h), ['[a b]', '[c]', '[d]'], 'brackets() inchangée pour l\'éditeur');
 });

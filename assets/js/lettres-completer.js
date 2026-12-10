@@ -18,7 +18,8 @@
   // o : { html, copy(html, bouton) (async), word(html) (async, ou null) }
   function open(o) {
     const P = window.LetterParse;
-    const zones = P.brackets(o.html);
+    const zones = P.textZones(o.html);
+    const cut = P.brackets(o.html).filter((z) => !zones.includes(z)).length;   // zones coupées par une balise : non remplissables ici
     if (!zones.length) return;
     let values = Object.create(null);
     const opener = document.activeElement;
@@ -42,6 +43,7 @@
     const preview = el("div", "lt-letter lc-preview"); preview.tabIndex = 0; preview.setAttribute("role", "region"); preview.setAttribute("aria-label", "Aperçu de la lettre remplie");
     const grid = el("div", "lc-grid"); grid.append(left_, preview);
     const warn = el("p", "lc-warn", "Ce que vous saisissez reste dans cette fenêtre et n'est ni enregistré ni envoyé.");
+    if (cut) left_.append(el("p", "lc-warn", `${cut} zone${cut > 1 ? "s sont coupées" : " est coupée"} par la mise en forme et ne peu${cut > 1 ? "vent" : "t"} pas être complétée${cut > 1 ? "s" : ""} ici : à corriger dans la lettre copiée.`));
     const msg = el("p", "form-msg"); msg.setAttribute("role", "status"); msg.setAttribute("aria-live", "polite");
     const closeBtn = el("button", "btn btn-outline", "Fermer"); closeBtn.type = "button";
     closeBtn.addEventListener("click", () => d.close());
