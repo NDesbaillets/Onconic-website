@@ -298,6 +298,7 @@
   // Après une action (modification, suppression, restauration, lot) : liste relue, lettre ouverte relue ou fermée
   async function refresh() {
     loadAlert();
+    loadReports();
     await load(true);
     if (state.open != null) {
       const { data } = await sb.from("letters").select("id").eq("id", state.open).maybeSingle();
@@ -381,6 +382,55 @@
     if (late) parts.push(go(`${late} échue${late > 1 ? "s" : ""}`, "overdue"));
     box.replaceChildren(el("span", "lg-alert-icon", "\u26A0 "), parts[0], ...(parts[1] ? [", ", parts[1]] : []));
     box.hidden = false;
+  }
+
+  // ----- Signalements (6b) : problèmes signalés par les médecins sur les lettres des cliniques gérées ; masqué sans la migration -----
+  let showDoneReports = false, reportsSeq = 0;
+  async function loadReports() {
+    const box = $("lg-reports"), seq = ++reportsSeq;
+    let list, count;
+    try {
+      [list, count] = await Promise.all([sb.rpc("letters_report_list", { p_only_open: !showDoneReports, p_limit: 200 }), sb.rpc("letters_reports_count")]);
+    } catch { box.hidden = true; return; }
+    if (seq !== reportsSeq) return;   // une lecture plus récente est en cours
+    if (list.error || !Array.isArray(list.data)) { box.hidden = true; return; }
+    const first = box.hidden;
+    const open = count && !count.error && count.data != null ? Number(count.data) : list.data.filter((x) => !x.handled_at).length;
+    const sw = el("label", "lg-reports-switch");
+    const cb = el("input"); cb.type = "checkbox"; cb.checked = showDoneReports;
+    cb.addEventListener("change", () => { showDoneReports = cb.checked; loadReports(); });
+    sw.append(cb, "Voir aussi les traités");
+    const ul = el("ul");
+    list.data.forEach((x) => {
+      const li = el("li", "lg-report");
+      const head = el("p", "lg-report-head"); head.append(el("strong", null, x.title), ` · ${x.clinic || "sans clinique"}`);
+      li.append(head, el("p", "lg-report-reason", x.reason),
+        el("p", "muted", `Signalé par ${x.reporter_name || "un membre"} le ${new Date(x.created_at).toLocaleDateString("fr-CH")}`));
+      if (x.handled_at) li.append(el("p", "muted", `Traité le ${new Date(x.handled_at).toLocaleDateString("fr-CH")} par ${x.handled_by_name || "un administrateur"}${x.handled_note ? " : " + x.handled_note : ""}`));
+      const row = el("div", "btn-row");
+      const view = el("button", "btn btn-outline", "Ouvrir la lettre"); view.type = "button";
+      view.setAttribute("aria-label", `Ouvrir la lettre « ${x.title} »`);
+      view.addEventListener("click", () => openLetter(x.letter_id));
+      row.append(view);
+      if (!x.handled_at) {
+        const done = el("button", "btn", "Traité"); done.type = "button";
+        done.setAttribute("aria-label", `Marquer comme traité le signalement sur « ${x.title} »`);
+        done.addEventListener("click", async () => {
+          const ok = await window.LettersUsage.noteDialog({
+            title: "Signalement traité", label: "Note pour le déclarant (facultative)", warn: "Ne saisissez aucune donnée patient.", required: false, submitLabel: "Marquer comme traité",
+            submit: async (note) => { const { error } = await sb.rpc("letters_report_handle", { p_id: x.id, p_note: note || null }); return error ? (error.code === "22023" ? error.message : "Enregistrement refusé : " + error.message) : null; }
+          });
+          if (ok) loadReports();
+        });
+        row.append(done);
+      }
+      li.append(row);
+      ul.append(li);
+    });
+    box.replaceChildren(el("summary", null, `Signalements (${open})`), (() => { const d = el("div"); d.append(sw, list.data.length ? ul : el("p", "muted", showDoneReports ? "Aucun signalement." : "Aucun signalement ouvert.")); return d; })());
+    box.children[0].id = "lg-reports-sum";
+    box.hidden = false;
+    if (first && open > 0) box.open = true;
   }
 
   // ----- Rapport d'intégrité -----
@@ -663,6 +713,7 @@
     syncControls();
     A.loadSuggestions(sb);
     loadAlert();
+    loadReports();
     await load(true);
   })();
 })();

@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/assets/css/split-view.css?v=20261113a">
   <link rel="stylesheet" href="/assets/css/tools-menu.css?v=20261204b">
   <link rel="stylesheet" href="/assets/css/lettres-gestion.css?v=20261209e">
+  <link rel="stylesheet" href="/assets/css/lettres-usage.css?v=20261210b">
   <script src="/assets/js/site.js?v=20261110b" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="/assets/js/config.js?v=20261028"></script>
@@ -31,11 +32,12 @@
   <script src="/assets/js/letter-docx.js?v=20261209a" defer></script>
   <script src="/assets/js/lettres-bulk.js?v=20261209f" defer></script>
   <script src="/assets/js/lettres-completer.js?v=20261210a" defer></script>
-  <script src="/assets/js/lettres-actions.js?v=20261210a" defer></script>
+  <script src="/assets/js/lettres-usage.js?v=20261210b" defer></script>
+  <script src="/assets/js/lettres-actions.js?v=20261210b" defer></script>
   <script src="/assets/js/split-view.js?v=20261113a" defer></script>
   <script src="/assets/js/lettres-editeur.js?v=20261210a" defer></script>
   <script src="/assets/js/lettres-lots.js?v=20261209a" defer></script>
-  <script src="/assets/js/lettres-gestion.js?v=20261209i" defer></script>
+  <script src="/assets/js/lettres-gestion.js?v=20261210b" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -62,6 +64,7 @@
         <div id="lg-tool" hidden>
           <p class="muted lt-help" id="lg-scope" hidden></p>
           <p class="lg-alert" id="lg-alert" role="status" aria-live="polite" hidden></p>
+          <details class="lg-reports" id="lg-reports" hidden><summary id="lg-reports-sum">Signalements</summary></details>
           <div id="lg-main">
           <form class="lg-filters" id="lg-filters" role="search" aria-label="Filtres des lettres">
             <label class="ug-search">

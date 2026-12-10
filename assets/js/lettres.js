@@ -10,8 +10,9 @@
   const { BLOCS, el, badge, plur } = A;
 
   const $ = (id) => document.getElementById(id);
-  const state = { rows: [], clinic: "", route: "", line: "", sel: null };
+  const state = { rows: [], clinic: "", route: "", line: "", sel: null, fav: false };
   let sv = null; // panneau de droite (ordinateur)
+  let U = null; // favoris, récentes, signalement (6b) : null tant que la migration n'est pas appliquée
 
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
     .toLowerCase().replace(/[^a-z0-9+<>≥≤%]+/g, " ").trim();
@@ -26,7 +27,9 @@
   };
 
   // Consultation seule : aucune action de gestion ici (elles sont dans lettres-gestion.html)
-  const actions = A.create({ sb, canManage: () => false, canClinic: () => false, refresh: async () => {}, clinics: () => [], lastClinic: () => "", afterSave: () => {} });
+  // usage (6b) : relais vers U, qui n'existe qu'après la lecture des favoris ; sans lui, aucun élément supplémentaire
+  const usage = { star: (r) => U && U.star(r), touch: (r) => U && U.touch(r), reportBox: (r) => U && U.reportBox(r) };
+  const actions = A.create({ sb, usage, canManage: () => false, canClinic: () => false, refresh: async () => {}, clinics: () => [], lastClinic: () => "", afterSave: () => {} });
 
   function prepare(rows) {
     rows.forEach((r) => {
@@ -57,6 +60,7 @@
       if (state.clinic && norm(r.clinic) !== state.clinic) continue;
       if (state.route && !r._routes.includes(state.route)) continue;
       if (state.line && !r.lines.includes(state.line)) continue;
+      if (state.fav && !(U && U.favs().has(r.id))) continue;
       if (!tokens.every((t) => r._hay.includes(t))) continue;
       if (!dx.every((t) => r._dx.includes(t))) continue;
       if (mk.length && !markerHit(r, mk)) continue;
@@ -65,7 +69,7 @@
       hits.push([score, r]);
     }
     hits.sort((a, b) => b[0] - a[0] || a[1].position - b[1].position);
-    render(hits.map((h) => h[1]), tokens.length + dx.length + mk.length > 0 || !!(state.clinic || state.route || state.line));
+    render(hits.map((h) => h[1]), tokens.length + dx.length + mk.length > 0 || !!(state.clinic || state.route || state.line || state.fav));
   }
 
   function card(r) {
@@ -86,7 +90,8 @@
     });
     head.append(drugs);
     if (r.trial) head.append(el("p", "lt-trial", "Étude : " + r.trial));
-    s.append(head);
+    const star = U && U.star(r);
+    s.append(head, ...(star ? [star] : []));
     d.append(s);
     d.addEventListener("toggle", () => { if (d.open && !d.dataset.ready) body(d, r); });
     // Ordinateur : un clic sur le résumé ouvre la lettre dans le panneau de droite, la liste reste en place
@@ -176,8 +181,55 @@
     const fill = (id, values) => $(id).replaceChildren(...[...new Set(values)].sort().map((v) => { const o = el("option"); o.value = v; return o; }));
     fill("dx-list", state.rows.map((r) => r.diagnosis).filter(Boolean));
     fill("mk-list", state.rows.flatMap((r) => (r.markers || "").split(";").map((m) => m.trim())).filter(Boolean));
+    setupUsage();
     search();
   }
+
+  // ----- Favoris et lettres récentes (6b) : filtre « Mes favoris », section « Mes lettres » ; tout reste masqué sans la migration -----
+  function setupUsage() {
+    const on = !!(U && U.on());
+    $("ug-fav").hidden = !on;
+    $("lt-mine").hidden = !on;
+    if (!on) { state.fav = false; return; }
+    const b = el("button", "ug-chip", "\u2605 Mes favoris");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(state.fav));
+    b.addEventListener("click", () => { state.fav = !state.fav; b.setAttribute("aria-pressed", String(state.fav)); search(); });
+    $("ug-fav").replaceChildren(b);
+    renderMine();
+  }
+  // Ouvre une lettre depuis « Mes lettres » : panneau de droite sur ordinateur, sous la section sinon (la liste filtrée n'est pas modifiée)
+  function openMine(r) {
+    if (sv && sv.desktop()) return select(r, true);
+    const box = $("lt-mine-view");
+    const close = el("button", "btn btn-outline", "Fermer \u2715");
+    close.type = "button";
+    close.addEventListener("click", () => box.replaceChildren());
+    box.replaceChildren(close, el("h2", "sv-title", r.title), actions.detail(r));
+    box.scrollIntoView({ block: "nearest" });
+  }
+  function renderMine() {
+    if (!U || !U.on()) return;
+    const byId = new Map(state.rows.map((r) => [r.id, r]));   // une lettre devenue invisible (archivée, brouillon) est simplement absente
+    const favs = [...U.favs()].map((id) => byId.get(id)).filter(Boolean).sort((a, b) => a.title.localeCompare(b.title, "fr"));
+    const recents = U.recents().map((id) => byId.get(id)).filter(Boolean);
+    $("lt-mine-count").textContent = ` (${favs.length + recents.length})`;
+    const block = (title, list, none) => {
+      const h = el("h2", "lt-mine-h", title);
+      if (!list.length) return [h, el("p", "muted", none)];
+      const ul = el("ul", "lt-mine-list");
+      list.forEach((r) => {
+        const b = el("button", "lt-mine-item", r.title);
+        b.type = "button";
+        b.addEventListener("click", () => openMine(r));
+        const li = el("li"); li.append(b, el("span", "muted", r.clinic ? ` ${r.clinic}` : ""));
+        ul.append(li);
+      });
+      return [h, ul];
+    };
+    $("lt-mine-body").replaceChildren(...block("Favoris", favs, "Aucun favori : cliquez sur l'étoile d'une lettre."), ...block("Dernières lettres ouvertes ou copiées", recents, "Aucune lettre récente."));
+  }
+  function usageChanged() { renderMine(); if (state.fav) search(); }
 
   // ----- Chargement -----
   // Lecture par pages de 1000 (limite de l'API) jusqu'à épuisement : aucune lettre ne disparaît au-delà de 1000
@@ -250,6 +302,7 @@
     $("ug-status").hidden = true;
     $("ug-tool").hidden = false;
     initSv();
+    if (window.LettersUsage) { U = window.LettersUsage.create({ sb, uid: data.session.user.id, changed: usageChanged, say: (t) => { $("lt-usage-msg").textContent = t; setTimeout(() => { $("lt-usage-msg").textContent = ""; }, 4000); } }); await U.load(); }
     prepare(rows);
     setupFilters();
     // Recherche transmise par un autre outil (ex. Limitations LS : médicament hors liste)
